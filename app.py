@@ -22,6 +22,12 @@ if 'epoch' not in st.session_state:st.session_state.epoch=0
 st.sidebar.title('MicroStructAI')
 st.sidebar.caption('Research Cloud v5.1-rc1 · Research Use Only')
 mode=st.sidebar.radio('Analysis mode',MODES,key='navigation')
+# Keep project metadata when Streamlit cleans up the hidden project widgets.
+# Review and sample-link confirmations remain page-specific.
+if mode != xui.NAMES[0]:
+    for field in ('project_label', 'project_notes'):
+        if field in st.session_state:
+            st.session_state[field] = st.session_state[field]
 st.sidebar.caption('€0 native inference · no external AI API. Uploads go to the Streamlit host, not an inference provider. Use authorised, non-identifiable research data only.')
 st.sidebar.warning('Research Use Only. Do not upload protected health information (PHI), patient identifiers or confidential data.')
 if st.sidebar.button('Clear this session'):
