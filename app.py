@@ -22,12 +22,6 @@ if 'epoch' not in st.session_state:st.session_state.epoch=0
 st.sidebar.title('MicroStructAI')
 st.sidebar.caption('Research Cloud v5.1-rc1 · Research Use Only')
 mode=st.sidebar.radio('Analysis mode',MODES,key='navigation')
-# Keep project metadata when Streamlit cleans up the hidden project widgets.
-# Review and sample-link confirmations remain page-specific.
-if mode != xui.NAMES[0]:
-    for field in ('project_label', 'project_notes'):
-        if field in st.session_state:
-            st.session_state[field] = st.session_state[field]
 st.sidebar.caption('€0 native inference · no external AI API. Uploads go to the Streamlit host, not an inference provider. Use authorised, non-identifiable research data only.')
 st.sidebar.warning('Research Use Only. Do not upload protected health information (PHI), patient identifiers or confidential data.')
 if st.sidebar.button('Clear this session'):
@@ -60,9 +54,11 @@ def export_view(module,frame,metadata,figures=None,extras=None):
     st.session_state.exports[module]=package
     st.subheader('Export')
     a,c,d=st.columns(3)
-    a.download_button('Results CSV',package['csv'],module.split('/')[0].strip().replace(' ','_')+'.csv','text/csv',key=module+'_csv')
-    c.download_button('Research report (HTML)',package['html'],'microstructai_report.html','text/html',key=module+'_html')
-    d.download_button('Figures, results and provenance (ZIP)',package['zip'],'microstructai_bundle.zip','application/zip',key=module+'_zip')
+    # Serve the prepared bytes without starting a rerun that clears this export
+    # and can be interrupted by navigation. Input and review edits still rerun.
+    a.download_button('Results CSV',package['csv'],module.split('/')[0].strip().replace(' ','_')+'.csv','text/csv',key=module+'_csv',on_click='ignore')
+    c.download_button('Research report (HTML)',package['html'],'microstructai_report.html','text/html',key=module+'_html',on_click='ignore')
+    d.download_button('Figures, results and provenance (ZIP)',package['zip'],'microstructai_bundle.zip','application/zip',key=module+'_zip',on_click='ignore')
 def show_table_plot(module,frame,metadata,figures=None,extras=None,*,plot_x=None,plot_default=None,plot_labels=None):
     st.dataframe(frame,hide_index=True)
     numeric=[c for c in frame if c!=plot_x and pd.api.types.is_numeric_dtype(frame[c]) and not pd.api.types.is_bool_dtype(frame[c])]

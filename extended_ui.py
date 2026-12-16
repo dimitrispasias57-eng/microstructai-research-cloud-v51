@@ -48,10 +48,18 @@ LIMITS[NAMES[11]]='Separate recordings retain their frozen start/QC/reference no
 BADGES[NAMES[12]]='EXPLORATORY — HISTORICAL OBJECT MODE'
 LIMITS[NAMES[12]]='Generic detected structures, not RBC plasma gaps or identified cells. The historical recording scores, optical/POD preprocessing and conventions are distinct from General Structural Analysis and RBC scores. No clinical, rheological or mechanical validation.'
 
+def _save_project_field(field):
+    st.session_state[field] = st.session_state[field + '_input']
+
 def project(api):
     api['header'](NAMES[0])
-    st.text_input('Project label (no personal identifiers)',key='project_label')
-    st.text_area('Research context / dataset provenance',key='project_notes')
+    # Widget keys expire on navigation. Only an edit changes the session copy.
+    for field, widget, label in (
+        ('project_label', st.text_input, 'Project label (no personal identifiers)'),
+        ('project_notes', st.text_area, 'Research context / dataset provenance'),
+    ):
+        widget(label, value=st.session_state.get(field, ''), key=field + '_input',
+               on_change=_save_project_field, args=(field,))
     inventory=[]
     for prefix in ('rbc','general','clot'):
         slot=st.session_state.get(prefix+'_result')
