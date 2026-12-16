@@ -116,6 +116,16 @@ def morphology_page():
                     {'selected_panels.png':b.native.png_bytes(b.native.panel(r['image'],r['result']['mask'])),**distribution},
                     {'native_review_backup_and_masks.zip':b.native_exports.zip_bytes(records)})
 
+def invalidate_recording_outputs(prefix):
+    # Child widgets expire on navigation. Only discard results computed from
+    # this recording, preserving independent uploads and other recordings.
+    st.session_state.pop(prefix+'_table',None)
+    for child,page in (('temp',MODES[3]),('pca',xui.NAMES[4]),('detail',xui.NAMES[5])):
+        if st.session_state.get(child+'_recording')==prefix:
+            st.session_state.pop(child+'_recording',None)
+            st.session_state.pop(child+'_result',None)
+            st.session_state.exports.pop(page,None)
+
 def spatial_page(kind):
     is_rbc=kind==MODES[2];is_clot=kind==xui.NAMES[3];prefix='rbc' if is_rbc else 'clot' if is_clot else 'general'
     header(kind)
@@ -137,7 +147,8 @@ def spatial_page(kind):
     if demo:vals=b.fixture_frames();archive_identity=None
     st.caption('200 files maximum; 32 MiB compressed and 16 million channel-pixels total. Larger complete recordings: LOCAL/ADVANCED ONLY.')
     if not vals:
-        st.session_state.pop(prefix+'_result',None);st.session_state.pop(prefix+'_table',None);st.session_state.exports.pop(kind,None)
+        invalidate_recording_outputs(prefix)
+        st.session_state.pop(prefix+'_result',None);st.session_state.exports.pop(kind,None)
         return
     frames=b.decode_batch(vals);first=frames[0]['image']
     st.image(b.display_u8(first),caption='Original source; channels retained',width=500)
@@ -147,7 +158,10 @@ def spatial_page(kind):
         config['phase']=st.selectbox('User-declared clot phase',['Fibrin','Whole-clot region','Other clot phase','RBC-in-clot'],key='clot_phase')
         config['phase_evidence']=st.text_input('Acquisition / stain / channel evidence for this phase',key='clot_evidence')
         config['clot_context']=st.checkbox('This is an actual clot sample and the selected phase is distinguishable; colour alone is not evidence.',key='clot_context')
-        if not config['phase_evidence'].strip() or not config['clot_context']:st.info('Confirm clot context and phase evidence before creating proposals. This does not count as mask review.');return
+        if not config['phase_evidence'].strip() or not config['clot_context']:
+            invalidate_recording_outputs(prefix)
+            st.session_state.pop(prefix+'_result',None)
+            st.info('Confirm clot context and phase evidence before creating proposals. This does not count as mask review.');return
     if is_rbc:
         params=b.rbc_defaults()
         preset=st.selectbox('Acquisition preset',list(b.rbc_engine().DEFAULT_CAMERA_PRESETS),format_func=lambda s:s.replace('MATLAB-compatible RBC legacy','Historical reference acquisition'),key='rbc_preset')
@@ -215,11 +229,13 @@ def spatial_page(kind):
     sig=signature({'files':[(r['name'],r['sha256']) for r in frames],'config':config,'study':study})
     old=st.session_state.get(prefix+'_result')
     if old and old['signature']!=sig:
-        st.session_state.pop(prefix+'_result',None);st.session_state.pop(prefix+'_table',None);st.session_state.exports.pop(kind,None);old=None
+        invalidate_recording_outputs(prefix)
+        st.session_state.pop(prefix+'_result',None);st.session_state.exports.pop(kind,None);old=None
         st.info('Inputs/settings changed. Previous results and review were invalidated; run again.')
     if st.button('Run frozen RBC analysis' if is_rbc else 'Create experimental mask proposal',key=prefix+'_run',type='primary'):
         if is_rbc and not timing:raise ValueError('Confirm acquisition order and timing before recording analysis.')
         result=b.analyze_rbc(frames,params) if is_rbc else b.propose_general(frames,config)
+        invalidate_recording_outputs(prefix)
         old={'signature':sig,'result':result,'review':{},'created_utc':now()};st.session_state[prefix+'_result']=old
     if not old:return
     if is_rbc:
@@ -253,7 +269,9 @@ def spatial_page(kind):
             if not confirmed or not reviewer.strip():st.error('Confirm all-mask inspection and enter reviewer.')
             else:old['review']={i:{'reviewer':reviewer,'saved_utc':now()} for i in range(len(records))};st.success('Batch review recorded.')
     st.caption(f'Reviewed {len(old["review"])} / {len(records)}. No manual correction tool is implied; upload corrected masks in General Structural Analysis if needed.')
-    if not review_mode.startswith('Unreviewed') and len(old['review'])!=len(records):return
+    if not review_mode.startswith('Unreviewed') and len(old['review'])!=len(records):
+        invalidate_recording_outputs(prefix)
+        return
     if not is_rbc:
         for i,r in enumerate(records):r['review']='HUMAN_REVIEWED' if i in old['review'] else 'UNREVIEWED_EXPLORATORY'
         measurement_token=signature([sig,sorted(old['review'])])
@@ -363,6 +381,7 @@ def temporal_page():
         context=b.rbc_temporal.TimingContext(time_documented=timing,event_known=event,event_offset_s=offset,initial_state_appropriate=initial,evidence=evidence)
         result=b.rbc_temporal.analyze_curve(data,column,time_column=time_col,fps=fps,qc_column=None if qc=='Not supplied' else qc,context=context)
         st.session_state.temp_result=result
+        st.session_state.temp_recording=source.split()[0] if source.endswith(' sequence results') else None
     result=st.session_state.get('temp_result')
     if result:
         st.json(b.json_safe(result['qualified_timing']));table=pd.DataFrame({'time_s':result['time_axis'],'raw_value':result['raw_values'],'analysis_value':result['analysis_values'],'qc_valid':result['qc_valid']})

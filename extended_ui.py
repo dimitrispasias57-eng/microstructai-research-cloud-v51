@@ -166,11 +166,12 @@ def pca(api):
     if data.shape[0]>10000 or data.shape[1]>1000:raise ValueError('PCA limit: 10,000 rows and 1,000 columns; no rows/columns removed.')
     choices=b.finite_numeric_columns(data);columns=st.multiselect('Features to standardise',choices,default=choices[:3],key='pca_features')
     if len(columns)>50:raise ValueError('Use at most 50 selected PCA features for cloud resources.')
-    token=api['signature']([data.to_json(),columns]);saved=st.session_state.get('pca_result')
+    token=api['signature']([source,data.to_json(),columns]);saved=st.session_state.get('pca_result')
     if saved and saved['token']!=token:st.session_state.pop('pca_result',None);st.session_state.exports.pop(module,None);saved=None
     if st.button('Run existing PCA'):
         with e.capacity():result=b.run_pca(data,columns)
         saved={'token':token,'result':result};st.session_state.pca_result=saved
+        st.session_state.pca_recording=source.split()[0] if source.endswith(' results') else None
     if not saved:return
     p=saved['result']
     if p.warning:st.warning(p.warning)
@@ -214,6 +215,7 @@ def structures(api):
             if table is None:raise ValueError('Finish the RBC review/exploratory workflow first.')
             result=e.structural_sequence(records,table,params)
         saved={'token':token,'result':result};st.session_state.detail_result=saved
+        st.session_state.detail_recording=None if source.startswith('Synthetic') else prefix
     if not saved:return
     result=saved['result'];tables=e.tables_in(result)
     summary=result.get('summary',{})
