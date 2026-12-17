@@ -55,6 +55,12 @@ def export_view(module,frame,metadata,figures=None,extras=None):
     st.subheader('Export')
     panel=metadata.get('object_panel')
     label=suffix=''
+    if module==MODES[1]:
+        count=metadata['analysed_count']
+        revision=sum(len(r['revisions']) for r in st.session_state.native_records)
+        label=f" · {count}/{metadata['input_count']} usable · revision {revision}"
+        suffix=f"_native_{count}_of_{metadata['input_count']}_rev{revision}"
+        st.caption('After saving a review, wait for the download buttons to show the updated usable count and revision.')
     if panel:
         number=panel['observation_1based']
         label=f" · panel {number} of {metadata['input_count']}"
@@ -64,7 +70,8 @@ def export_view(module,frame,metadata,figures=None,extras=None):
     a,c,d=st.columns(3)
     # Serve the prepared bytes without starting a rerun that clears this export
     # and can be interrupted by navigation. Input and review edits still rerun.
-    a.download_button('Results CSV',package['csv'],module.split('/')[0].strip().replace(' ','_')+'.csv','text/csv',key=module+'_csv',on_click='ignore')
+    csv_label,csv_suffix=(label,suffix) if module==MODES[1] else ('','')
+    a.download_button('Results CSV'+csv_label,package['csv'],module.split('/')[0].strip().replace(' ','_')+csv_suffix+'.csv','text/csv',key=module+'_csv'+csv_suffix,on_click='ignore')
     c.download_button('Research report (HTML)'+label,package['html'],'microstructai_report'+suffix+'.html','text/html',key=module+'_html'+suffix,on_click='ignore')
     d.download_button('Figures, results and provenance (ZIP)'+label,package['zip'],'microstructai_bundle'+suffix+'.zip','application/zip',key=module+'_zip'+suffix,on_click='ignore')
 def show_table_plot(module,frame,metadata,figures=None,extras=None,*,plot_x=None,plot_default=None,plot_labels=None):
@@ -110,19 +117,24 @@ def morphology_page():
             elif quality in ('GOOD','MINOR_ERROR') and not r['result']['details']['mask_available']:st.error('A no-mask observation cannot be accepted.')
             else:
                 review={'reviewer':reviewer.strip(),'quality':quality,'notes':notes,'personally_inspected':True,'saved_utc':now(),'revision_id':str(uuid.uuid4())}
-                r['review']=review;r['revisions'].append(review);st.success('Review saved in this session.')
+                r['review']=review;r['revisions'].append(review)
+                st.session_state.exports.pop(MODES[1],None)
+                st.success(f"Review saved in this session. Preparing revision {sum(len(item['revisions']) for item in records)}.")
     frame=pd.DataFrame(b.native_exports.rows(records));accepted=int((frame.measurement_status=='HUMAN_REVIEWED_RESEARCH_MEASUREMENT').sum())
-    st.metric('Human-approved usable / uploaded observations',f'{accepted} / {len(records)}')
-    st.caption('Unreviewed, rejected and uncertain morphology remains withheld. Repeated observations are not independent cells.')
-    distribution={}
-    available=[c for c in frame if pd.api.types.is_numeric_dtype(frame[c]) and not pd.api.types.is_bool_dtype(frame[c]) and c not in ('position','index')]
-    if accepted and available:
-        metric=st.selectbox('Morphology distribution',available,key='native_distribution')
-        distribution['morphology_distribution.png']=rpt.distribution_bytes(frame.loc[frame.measurement_status=='HUMAN_REVIEWED_RESEARCH_MEASUREMENT'],metric)
-        st.image(distribution['morphology_distribution.png'])
-    show_table_plot(MODES[1],frame,{'input_count':len(records),'analysed_count':accepted,'reviewed_coverage':accepted/len(records),'science':b.native.verify_science()},
-                    {'selected_panels.png':b.native.png_bytes(b.native.panel(r['image'],r['result']['mask'])),**distribution},
-                    {'native_review_backup_and_masks.zip':b.native_exports.zip_bytes(records)})
+    # Discard the previous download controls before showing the new coverage.
+    results_slot=st.empty()
+    with results_slot.container():
+        st.metric('Human-approved usable / uploaded observations',f'{accepted} / {len(records)}')
+        st.caption('Unreviewed, rejected and uncertain morphology remains withheld. Repeated observations are not independent cells.')
+        distribution={}
+        available=[c for c in frame if pd.api.types.is_numeric_dtype(frame[c]) and not pd.api.types.is_bool_dtype(frame[c]) and c not in ('position','index')]
+        if accepted and available:
+            metric=st.selectbox('Morphology distribution',available,key='native_distribution')
+            distribution['morphology_distribution.png']=rpt.distribution_bytes(frame.loc[frame.measurement_status=='HUMAN_REVIEWED_RESEARCH_MEASUREMENT'],metric)
+            st.image(distribution['morphology_distribution.png'])
+        show_table_plot(MODES[1],frame,{'input_count':len(records),'analysed_count':accepted,'reviewed_coverage':accepted/len(records),'science':b.native.verify_science()},
+                        {'selected_panels.png':b.native.png_bytes(b.native.panel(r['image'],r['result']['mask'])),**distribution},
+                        {'native_review_backup_and_masks.zip':b.native_exports.zip_bytes(records)})
 
 def invalidate_recording_outputs(prefix):
     # Child widgets expire on navigation. Only discard results computed from
