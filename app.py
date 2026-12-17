@@ -21,7 +21,7 @@ if 'session_id' not in st.session_state:st.session_state.session_id=str(uuid.uui
 if 'exports' not in st.session_state:st.session_state.exports={}
 if 'epoch' not in st.session_state:st.session_state.epoch=0
 st.sidebar.title('MicroStructAI')
-st.sidebar.caption('Research Cloud v5.1-rc1 · Research Use Only')
+st.sidebar.caption('Research Cloud v5.1 · Research Use Only')
 mode=st.sidebar.radio('Analysis mode',MODES,key='navigation' if not st.session_state.epoch else f'navigation_{st.session_state.epoch}')
 st.sidebar.caption('€0 native inference · no external AI API. Uploads go to the Streamlit host, not an inference provider. Use authorised, non-identifiable research data only.')
 st.sidebar.warning('Research Use Only. Do not upload protected health information (PHI), patient identifiers or confidential data.')
@@ -80,7 +80,7 @@ def serve_downloads(module,metadata,package,figures,extras):
         st.text(f"Prepared panel {number} — {panel['filename']}")
     # Use only internal view names. Keep the prior panel and review revision identifiers.
     view=None
-    if module in (xui.research.CAMERA,xui.research.HANDOFF):
+    if module in (xui.research.CAMERA,xui.research.HANDOFF,xui.camera.NAME):
         view=metadata['workflow']
     elif panel and 'object_plot.json' in extras:
         view=json.loads(extras['object_plot.json'])['display']
@@ -231,6 +231,8 @@ def spatial_page(kind):
         params=b.rbc_defaults()
         preset=st.selectbox('Acquisition preset',list(b.rbc_engine().DEFAULT_CAMERA_PRESETS),format_func=lambda s:s.replace('MATLAB-compatible RBC legacy','Historical reference acquisition'),key='rbc_preset')
         params.update(b.rbc_engine().DEFAULT_CAMERA_PRESETS[preset])
+        applied_token=''
+        calibration_origin=None
         with st.expander('Existing acquisition preset import / export'):
             from modules.calibration import load_camera_preset_json, camera_preset_json
             preset_file=upload('Existing camera / acquisition preset JSON','rbc_preset_json',False,['json'])
@@ -240,27 +242,45 @@ def spatial_page(kind):
                 allowed=set(params)
                 if set(imported['settings'])-allowed:raise ValueError('Preset contains settings outside this frozen recording interface: '+', '.join(sorted(set(imported['settings'])-allowed)))
                 if any(isinstance(v,(list,dict)) or v is None for v in imported['settings'].values()):raise ValueError('Preset values must be scalar settings, not paths or nested payloads.')
-                if st.checkbox('Use this documented preset (invalidates previous analysis and review)',key='rbc_preset_apply'):params.update(imported['settings'])
+                preset_sha=b.native.sha_bytes(preset_file.getvalue())
+                blocked=bool(imported.get('negativeFalsePositiveDetected')) or (bool(imported.get('syntheticFixture')) and not demo)
+                if blocked:st.error('This control failed or is synthetic. Synthetic presets can be tested only on the built-in synthetic images.')
+                if imported.get('calibrationSource'):
+                    st.warning('Setup-specific calibration. Confidence: '+str(imported.get('calibrationConfidence','unknown'))+'. Check controls, acquisition and overlay quality before use.')
+                if imported['settings'].get('enableMaxGapAreaFilter') is False:
+                    st.warning('This preset disables maximum-gap filtering.')
+                if st.checkbox('Use this documented preset (invalidates previous analysis and review)',key='rbc_preset_apply_'+preset_sha,disabled=bool(blocked)) and not blocked:
+                    params.update(imported['settings'])
+                    applied_token=preset_sha
+                    calibration_origin={k:imported.get(k) for k in ('presetName','calibrationSource','syntheticFixture','negativeControlUsed','calibrationConfidence','winningCandidate')}
+                    calibration_origin['sha256']=preset_sha
                 st.json(imported)
             st.caption('This imports existing settings only. It does not calibrate or tune the pipeline. Controls below remain explicit overrides; the final engine parameters are in each export.')
         method=st.selectbox('Gap proposal workflow',['Seed-and-grow gap detection','Adaptive gap detection — no POD removal'],key='rbc_method')
         params['rbcAnalysisMethod']='Standard RBC Gap Mode' if method.startswith('Seed') else 'Conservative RBC Gap Mode'
-        params['trackDark']=st.checkbox('Target dark regions (not automatically plasma gaps)',key='rbc_dark')
+        params['trackDark']=st.checkbox('Target dark regions (not automatically plasma gaps)',value=bool(params['trackDark']) if applied_token else False,key='rbc_dark'+applied_token)
         if movie:
             from fractions import Fraction
             params['matlab_fps']=float(Fraction(movie['fps_exact']))
             st.caption('Frame rate locked to the uniform presentation intervals. Confirm these match acquisition.')
-        else:params['matlab_fps']=st.number_input('Recorded frame rate (frames/s)',min_value=.001,value=1.,key='rbc_fps')
-        params['cropFrac']=st.slider('Centred field fraction',.1,1.,float(params['cropFrac']),key='rbc_crop')
+        else:params['matlab_fps']=st.number_input('Recorded frame rate (frames/s)',min_value=.001,value=float(params['matlab_fps']),key='rbc_fps'+applied_token)
+        params['cropFrac']=st.slider('Centred field fraction',.1,1.,float(params['cropFrac']),key='rbc_crop'+applied_token)
         with st.expander('Existing preprocessing / POD diagnostics — advanced'):
             st.caption('These expose existing engine controls, not a new calibration. Experimental POD residuals can change masks; primary/no-POD results remain distinguishable in the exports.')
             params['removeModes']=st.number_input('Leading POD modes removed',min_value=0,max_value=10,value=int(params.get('removeModes',1)),key='rbc_pod_modes')
             if st.checkbox('Use experimental POD-removed primary branch',key='rbc_pod_primary'):
                 params['rbcAnalysisMethod']='Experimental POD-removed RBC Mode'
-        timing=st.checkbox('I confirm natural filename order and uniform timing for this recording.',key='rbc_time'+(movie['sha256'] if movie else ''))
+        timing=st.checkbox('I confirm natural filename order and uniform timing for this recording.',key='rbc_time'+applied_token+(movie['sha256'] if movie else ''))
         st.caption('Frozen start detection, QC, score normalisation and formulas are retained. Original parameter names are preserved in exports for reproducibility.')
         config={'params':params,'timing_confirmed':timing,'archive':archive_identity}
-        st.download_button('Export current acquisition settings',camera_preset_json('User-stated acquisition',params,'not recalibrated',False).encode(),'acquisition_preset.json','application/json')
+        if calibration_origin:
+            config['imported_preset']=calibration_origin
+            st.caption('The imported preset is active. Check recorded timing and any explicit overrides. Its source hash is included in the results.')
+        if not calibration_origin:
+            st.download_button('Export current acquisition settings',camera_preset_json('User-stated acquisition',params,'not recalibrated',False).encode(),'acquisition_preset.json','application/json')
+        else:
+            effective={**imported,'settings':params,'sourcePresetSHA256':applied_token,'overridesPossible':True}
+            st.download_button('Export current acquisition settings',json.dumps(effective,indent=2).encode(),'acquisition_preset.json','application/json')
     else:
         config['representation']=st.selectbox('Structural representation',['Phase / foreground','Objects / connected regions','Network'],key=prefix+'_rep')
         config['target']=st.selectbox('Target example',['Custom structure','Cells','Particles','Droplets','Pores / gaps','Bubbles','Fibres','Cracks','Food phases'],key=prefix+'_target')
@@ -563,7 +583,9 @@ def validation_page():
         export_view(MODES[6],table,{'input_count':2+bool(original),'analysed_count':1,'reference_provenance':evidence,'prediction_sha256':b.native.sha_bytes(pred.getvalue()),'reference_sha256':b.native.sha_bytes(ref.getvalue()),'original_sha256':b.native.sha_bytes(original.getvalue()) if original else None},figures)
 
 def home():
-    st.title('MicroStructAI');st.subheader('Quantitative Microscopy & RBC Image Analysis');st.caption('Research Use Only · Research Cloud v5.1-rc1 candidate')
+    st.title('MicroStructAI');st.subheader('Quantitative Microscopy & RBC Image Analysis');st.caption('Research Use Only · Research Cloud v5.1')
+    st.info('Camera calibration is available in the sidebar. Compare candidate settings, inspect control overlays and download a research preset. No preset is applied automatically.')
+    st.caption('Limited research release. Positive clot isolation, distinct same-cell Native sequences and some human review outcomes remain unverified. No clinical use.')
     st.write('A modular research platform for RBC morphology, spatial organisation, temporal structure and microscopy-derived structural descriptors.')
     for start in (1,4):
         columns=st.columns(3)
@@ -582,7 +604,7 @@ try:
         st.session_state.exports.pop(mode,None)
     if mode==MODES[0]:home()
     elif mode==MODES[1]:morphology_page()
-    elif mode in (MODES[2],xui.NAMES[4],xui.NAMES[12],xui.research.CAMERA,xui.research.HANDOFF):
+    elif mode in (MODES[2],xui.NAMES[4],xui.NAMES[12],xui.research.CAMERA,xui.research.HANDOFF,xui.camera.NAME):
         # Empty the previous download area before expensive diagnostics start.
         # Conditional widgets inside the body cannot shift this slot.
         body=st.container()

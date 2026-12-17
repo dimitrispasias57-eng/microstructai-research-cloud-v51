@@ -24,7 +24,7 @@ from modules.v4_ingestion import load_frames, display_u8
 from modules.io_utils import natural_sort_key
 from legacy.RBC_DEFORMABILITY_DEV.core import dynamics
 from legacy.accepted_beta6.research.product import rbc_temporal
-VERSION='5.1-rc1'
+VERSION='5.1-ruo'
 ENGINE_LOCK=threading.Lock()
 ANALYSIS_SLOT=threading.BoundedSemaphore(1)
 

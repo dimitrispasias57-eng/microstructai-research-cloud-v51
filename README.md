@@ -1,9 +1,21 @@
-# MicroStructAI Research Cloud v5.1-rc1 (integration candidate)
+# MicroStructAI Research Cloud v5.1 · Research Use Only
 
-Separate unified Research Use Only integration candidate. The working
-MicroStructAI Native RBC Cloud v1.1 repository and deployment are not replaced.
-The stable v5.0 application is also unchanged. This candidate is not yet certified
-for hosted release; local synthetic passes are not hosted acceptance.
+Separate research release with documented limitations. The existing stable
+v5.0 and Native v1.1 applications remain independent. Positive clot isolation,
+distinct same-cell Native sequences and some reviewer outcomes still require
+evidence. Software acceptance does not establish biological validation.
+
+## Camera calibration
+
+Choose **Camera calibration**. Upload one complete positive sequence and, when
+available, an independent negative sequence from the same setup. Confirm order,
+frame rate and matching acquisition. Select a base and 2–12 candidates. The
+original grid, scoring and confidence rules are used. Searches are bounded to
+40 combined images, 120 frame evaluations and 12 million channel-pixels across
+trials. Inspect all overlays and warnings, including maximum-gap filtering.
+A flagged false positive prevents preset download. For a real setup, import the
+JSON explicitly in **RBC Aggregation / Spatial Structure**. The built-in synthetic
+example only tests the workflow. It cannot establish a camera's performance.
 
 ## Modules
 
@@ -42,8 +54,7 @@ No training, model substitution or external inference is performed.
 
 Python 3.13, `pip install -r requirements.txt`, `streamlit run app.py`.
 Linux installs CPU-only PyTorch. No API credentials or paid services are needed.
-Use a NEW Streamlit Community Cloud application and URL. Do not edit the native
-v1.1 deployment. Hosted acceptance is recorded outside this public app package.
+This release uses its own Streamlit deployment. Acceptance records stay outside the public app package.
 
 ## Limits and privacy
 
@@ -58,9 +69,11 @@ confidential datasets. This free research app is not a clinical-data service.
 Classical uploads: maximum 200 files, 8 MiB each, 32 MiB total, 1 million spatial
 pixels per image and 16 million channel-pixels per run. Native: maximum 50 crops,
 1 MiB each and 16 MiB total. No silent resizing/thinning. Larger complete
-recordings remain LOCAL/ADVANCED ONLY. Direct video-container upload remains an
-explicit integration gap; study-specific extraction scripts are not a supported
-generic uploader and are not claimed intrinsically cloud-incompatible.
+recordings remain LOCAL/ADVANCED ONLY. General and RBC accept flat folders and bounded MP4, MOV
+and AVI recordings with supported 8-bit streams and 2–200 timestamped frames.
+Variable timing requires General. Confirm the presentation clock matches acquisition.
+External evidence tools audit supplied records and reference pairs. They perform
+no external model calls, mechanical prediction or mechanism classification.
 Do not split one temporal recording merely to evade limits.
 
 All numerical results are research descriptors. Connected components do not
@@ -78,8 +91,7 @@ outlines, not manual ground truth. No Cellpose weights or Astra outputs were use
 for training. Dataset authors do not endorse the app. No raw biological images,
 participant mappings, reviewer identities or credentials are distributed.
 
-MicroStructAI code is the project owner's existing research software. This
-candidate does not invent a new open-source licence grant for historical code.
+MicroStructAI code is the project owner's existing research software. This release grants no additional licence for historical code.
 Dependencies retain their own licences. PyTorch, NumPy, SciPy, scikit-image,
-pandas, scikit-learn, matplotlib, Pillow, Streamlit and tifffile are installed
+pandas, scikit-learn, matplotlib, Pillow, Streamlit, PyAV and tifffile are installed
 from their normal distributions, with upstream notices intact.

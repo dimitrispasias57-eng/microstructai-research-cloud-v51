@@ -30,7 +30,8 @@ NAMES+=['Multi-sample Comparison']
 NAMES+=['Independent-recording Batch']
 NAMES+=['Historical Object Recording']
 import research_tools as research
-NAMES += [research.CAMERA, research.HANDOFF]
+import camera_workspace as camera
+NAMES += [research.CAMERA, research.HANDOFF, camera.NAME]
 BADGES={NAMES[0]:'SESSION-OWNED RESEARCH WORKSPACE',NAMES[1]:'EXTERNALLY EVALUATED REFERENCE WORKFLOW — ADVANCED / LOCAL ONLY',
  NAMES[2]:'RESEARCH USE WITH LIMITATIONS',NAMES[3]:'EXPLORATORY',NAMES[4]:'EXPLORATORY',NAMES[5]:'EXPLORATORY',NAMES[6]:'RESEARCH USE WITH LIMITATIONS',NAMES[7]:'EXPLORATORY',NAMES[8]:'EXPLORATORY',NAMES[9]:'RESEARCH USE WITH LIMITATIONS — EXPERIMENTAL PROPOSALS'}
 LIMITS={NAMES[0]:'Ephemeral session, not permanent storage. No PHI or confidential data.',
@@ -47,8 +48,10 @@ BADGES[NAMES[10]]='EXPLORATORY'
 LIMITS[NAMES[10]]='Stored results only; no re-segmentation. Samples must be comparable and independently defined. Frames are not independent replicates. No instrument, clinical or mechanistic equivalence.'
 BADGES[NAMES[11]]='RESEARCH / EXPLORATORY STRUCTURAL ANALYSIS'
 LIMITS[NAMES[11]]='Separate recordings retain their frozen start/QC/reference normalization. No independent image-rheology validation; never split one recording into folders to evade limits. Unreviewed automated outputs are not accepted masks or ground truth.'
+BADGES[camera.NAME]='RESEARCH USE ONLY · EXPERIMENTAL SETUP CALIBRATION'
+LIMITS[camera.NAME]=camera.LIMIT
 BADGES[research.CAMERA]='RESEARCH ONLY · DIAGNOSTICS'
-LIMITS[research.CAMERA]='No tuning, calibration search or automatic preset changes. Debug outputs are isolated. The alternate RBC reference disables maximum-gap filtering.'
+LIMITS[research.CAMERA]='Use Camera calibration for a live search. This page only inspects saved diagnostics and preset plans. Debug outputs are isolated. The alternate RBC reference disables maximum-gap filtering.'
 BADGES[research.HANDOFF]='RESEARCH ONLY · INPUT AUDIT'
 LIMITS[research.HANDOFF]='No external inference, reviewer substitution, mechanism classification or mechanical prediction. Synthetic examples are software tests only.'
 BADGES[NAMES[12]]='EXPLORATORY — HISTORICAL OBJECT MODE'
@@ -599,4 +602,4 @@ def legacy_objects(api):
     panel={'observation_1based':index+1,'filename':preview['filename'],'image_sha256':b.native.sha_bytes(figures['object_panels.png'])}
     api['show'](module,table,{'input_count':len(frames),'analysed_count':len(table),'object_panel':panel,'configuration':result['params'],'target':target,'source_token':token,'sources':[f['metadata'] for f in frames],'reviews':saved['reviews'],'warnings':result.get('warnings',[]),'host_resources':saved.get('host_resources',{})},figures,extras)
 
-PAGES={NAMES[0]:project,NAMES[1]:advanced,NAMES[2]:instances,NAMES[4]:pca,NAMES[5]:structures,NAMES[6]:flow,NAMES[7]:comparison,NAMES[8]:device,NAMES[9]:review,NAMES[10]:multi_sample,NAMES[11]:batch,NAMES[12]:legacy_objects,research.CAMERA:research.camera,research.HANDOFF:research.handoff}
+PAGES={NAMES[0]:project,NAMES[1]:advanced,NAMES[2]:instances,NAMES[4]:pca,NAMES[5]:structures,NAMES[6]:flow,NAMES[7]:comparison,NAMES[8]:device,NAMES[9]:review,NAMES[10]:multi_sample,NAMES[11]:batch,NAMES[12]:legacy_objects,research.CAMERA:research.camera,research.HANDOFF:research.handoff,camera.NAME:camera.page}
