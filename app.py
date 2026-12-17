@@ -124,6 +124,7 @@ def morphology_page():
                 review={'reviewer':reviewer.strip(),'quality':quality,'notes':notes,'personally_inspected':True,'saved_utc':now(),'revision_id':str(uuid.uuid4())}
                 r['review']=review;r['revisions'].append(review)
                 st.session_state.exports.pop(MODES[1],None)
+                invalidate_linked_dynamics('dyn_from_native')
                 st.success(f"Review saved in this session. Preparing revision {sum(len(item['revisions']) for item in records)}.")
     frame=pd.DataFrame(b.native_exports.rows(records));accepted=int((frame.measurement_status=='HUMAN_REVIEWED_RESEARCH_MEASUREMENT').sum())
     # Publish coverage only after all matching download controls are ready.
@@ -419,12 +420,15 @@ def temporal_page():
                         plot_x='time_s',plot_default=['analysis_value'],
                         plot_labels={'x_label':'Recording time (s)','y_label':str(result['descriptor'])+' ('+str(result['units'])+')','title':'Temporal structural trajectory'})
 
-def invalidate_review_dynamics():
+def invalidate_linked_dynamics(source_key):
     # The source widget expires on navigation. Keep the dependency with the result.
-    if st.session_state.pop('dyn_from_review',False):
+    if st.session_state.pop(source_key,False):
         st.session_state.pop('dyn_signature',None)
         st.session_state.pop('dyn_result',None)
         st.session_state.exports.pop(MODES[4],None)
+
+def invalidate_review_dynamics():
+    invalidate_linked_dynamics('dyn_from_review')
 
 def dynamics_page():
     header(MODES[4]);st.info('For original same-cell DPC crops, first use RBC Morphology and approve each mask. Otherwise supply externally reviewed binary whole-cell masks. No cell identity is inferred.')
@@ -469,6 +473,7 @@ def dynamics_page():
         if len(times)!=len(masks):raise ValueError('Timestamp count must equal mask count; none are discarded.')
         result=b.dynamics.analyze_masks(times,masks,config);st.session_state.dyn_result=result;st.session_state.dyn_signature=sig
         st.session_state.dyn_from_review=route.startswith('Reviewed classical')
+        st.session_state.dyn_from_native=route.startswith('Approved native')
     result=st.session_state.get('dyn_result')
     if result:
         st.json(b.json_safe(result['metrics']));st.write('QC',result['qc']);table=pd.DataFrame(result['rows'])
