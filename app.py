@@ -53,12 +53,20 @@ def export_view(module,frame,metadata,figures=None,extras=None):
     package=rpt.bundle(module,frame,metadata,LIMITS[module],figures,extras)
     st.session_state.exports[module]=package
     st.subheader('Export')
+    panel=metadata.get('object_panel')
+    label=suffix=''
+    if panel:
+        number=panel['observation_1based']
+        label=f" · panel {number} of {metadata['input_count']}"
+        suffix=f'_object_panel_{number}'
+        st.caption('The CSV covers the recording. After switching frames, wait for the report and ZIP buttons to show the intended panel.')
+        st.text(f"Prepared panel {number} — {panel['filename']}")
     a,c,d=st.columns(3)
     # Serve the prepared bytes without starting a rerun that clears this export
     # and can be interrupted by navigation. Input and review edits still rerun.
     a.download_button('Results CSV',package['csv'],module.split('/')[0].strip().replace(' ','_')+'.csv','text/csv',key=module+'_csv',on_click='ignore')
-    c.download_button('Research report (HTML)',package['html'],'microstructai_report.html','text/html',key=module+'_html',on_click='ignore')
-    d.download_button('Figures, results and provenance (ZIP)',package['zip'],'microstructai_bundle.zip','application/zip',key=module+'_zip',on_click='ignore')
+    c.download_button('Research report (HTML)'+label,package['html'],'microstructai_report'+suffix+'.html','text/html',key=module+'_html'+suffix,on_click='ignore')
+    d.download_button('Figures, results and provenance (ZIP)'+label,package['zip'],'microstructai_bundle'+suffix+'.zip','application/zip',key=module+'_zip'+suffix,on_click='ignore')
 def show_table_plot(module,frame,metadata,figures=None,extras=None,*,plot_x=None,plot_default=None,plot_labels=None):
     st.dataframe(frame,hide_index=True)
     numeric=[c for c in frame if c!=plot_x and pd.api.types.is_numeric_dtype(frame[c]) and not pd.api.types.is_bool_dtype(frame[c])]

@@ -564,6 +564,7 @@ def legacy_objects(api):
         figures['object_diagnostic.png']=rpt.existing_figure_bytes(factory,table,axis);st.image(figures['object_diagnostic.png'])
         extras['object_diagnostic.svg']=rpt.existing_figure_bytes(factory,table,axis,format='svg')
         extras['object_diagnostic.pdf']=rpt.existing_figure_bytes(factory,table,axis,format='pdf')
-    api['show'](module,table,{'input_count':len(frames),'analysed_count':len(table),'configuration':result['params'],'target':target,'source_token':token,'sources':[f['metadata'] for f in frames],'reviews':saved['reviews'],'warnings':result.get('warnings',[]),'host_resources':saved.get('host_resources',{})},figures,extras)
+    panel={'observation_1based':index+1,'filename':preview['filename'],'image_sha256':b.native.sha_bytes(figures['object_panels.png'])}
+    api['show'](module,table,{'input_count':len(frames),'analysed_count':len(table),'object_panel':panel,'configuration':result['params'],'target':target,'source_token':token,'sources':[f['metadata'] for f in frames],'reviews':saved['reviews'],'warnings':result.get('warnings',[]),'host_resources':saved.get('host_resources',{})},figures,extras)
 
 PAGES={NAMES[0]:project,NAMES[1]:advanced,NAMES[2]:instances,NAMES[4]:pca,NAMES[5]:structures,NAMES[6]:flow,NAMES[7]:comparison,NAMES[8]:device,NAMES[9]:review,NAMES[10]:multi_sample,NAMES[11]:batch,NAMES[12]:legacy_objects}
