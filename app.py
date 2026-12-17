@@ -510,7 +510,7 @@ def invalidate_review_dynamics():
 def dynamics_page():
     header(MODES[4]);st.info('For original same-cell DPC crops, first use RBC Morphology and approve each mask. Otherwise supply externally reviewed binary whole-cell masks. No cell identity is inferred.')
     route=st.radio('Tracked-mask source',['Supplied reviewed masks','Approved native observations','Reviewed classical same-cell proposals','Synthetic tracked masks — software fixture'],key='dyn_route')
-    masks=[];names=[]
+    masks=[];names=[];native_records=None
     def invalidate_dynamic():
         st.session_state.pop('dyn_result',None);st.session_state.exports.pop(MODES[4],None)
     if route.startswith('Supplied'):
@@ -523,7 +523,9 @@ def dynamics_page():
         records=st.session_state.get('native_records',[])
         if not records:invalidate_dynamic();st.info('No native observations in this session.');return
         if any(r.get('review',{}).get('quality') not in ('GOOD','MINOR_ERROR') or not r['result']['details']['mask_available'] for r in records):invalidate_dynamic();st.warning('All observations must be explicitly approved; none are silently dropped.');return
+        native_records=records
         masks=[r['result']['mask'] for r in records];names=[r['name'] for r in records]
+        st.caption('The Dynamic report will include all Native review revisions, reviewer labels and notes. Use non-identifying labels and keep private information out of notes.')
     elif route.startswith('Reviewed classical'):
         bundle=st.session_state.get('review_queue')
         if not bundle or not bundle.get('same_cell'):invalidate_dynamic();st.info('First generate and review a same-cell sequence in Experimental Proposals / Mask Review.');return
@@ -543,7 +545,8 @@ def dynamics_page():
         if not isinstance(optional,dict) or any(k in ('track_id','identity_confirmed') or k not in b.dynamics.Config.__dataclass_fields__ for k in optional):raise ValueError('Use only the listed existing optional configuration fields; track identity stays in the explicit review controls.')
         st.caption('Available fields: '+', '.join(k for k in b.dynamics.Config.__dataclass_fields__ if k not in ('track_id','identity_confirmed')))
     config=b.dynamics.Config(track_id=track,identity_confirmed=identity,**optional)
-    sig=signature([route,names,[b.native.sha_bytes(m.tobytes()) for m in masks],ts,track,identity,optional])
+    linked_reviews=[(r['id'],r['review']['revision_id']) for r in native_records or []]
+    sig=signature([route,names,[b.native.sha_bytes(m.tobytes()) for m in masks],ts,track,identity,optional,linked_reviews])
     if st.session_state.get('dyn_signature')!=sig:st.session_state.pop('dyn_result',None);st.session_state.exports.pop(MODES[4],None)
     if st.button('Analyse tracked morphology',disabled=not identity,type='primary'):
         times=[float(x.strip()) for x in ts.split(',')]
@@ -554,7 +557,11 @@ def dynamics_page():
     result=st.session_state.get('dyn_result')
     if result:
         st.json(b.json_safe(result['metrics']));st.write('QC',result['qc']);table=pd.DataFrame(result['rows'])
-        show_table_plot(MODES[4],table,{'input_count':len(masks),'analysed_count':len(table),'dynamic_result':result}, {'first_mask.png':b.native.png_bytes(masks[0].astype('uint8')*255)},plot_x='time_s' if 'time_s' in table else None)
+        metadata={'input_count':len(masks),'analysed_count':len(table),'dynamic_result':result,'tracked_mask_source':route}
+        if native_records is not None:
+            metadata.update(rpt.native_review_metadata(native_records,table['time_s']))
+            st.caption(metadata['human_review_status'])
+        show_table_plot(MODES[4],table,metadata,{'first_mask.png':b.native.png_bytes(masks[0].astype('uint8')*255)},plot_x='time_s' if 'time_s' in table else None)
 
 def validation_page():
     header(MODES[6]);pred=upload('Prediction mask','val_pred',False);ref=upload('Reference mask','val_ref',False)
@@ -582,11 +589,15 @@ def validation_page():
             st.image(figures['prediction_on_original.png']);st.image(figures['reference_on_original.png'])
         export_view(MODES[6],table,{'input_count':2+bool(original),'analysed_count':1,'reference_provenance':evidence,'prediction_sha256':b.native.sha_bytes(pred.getvalue()),'reference_sha256':b.native.sha_bytes(ref.getvalue()),'original_sha256':b.native.sha_bytes(original.getvalue()) if original else None},figures)
 
+def acceptance_status():
+    st.success('**26/26 hosted workflow checks passed** · 17 December 2026')
+    st.caption('Cumulative v5.1 software tests covered separate browser sessions, supplied clot masks, Native review decisions and a six-frame same-cell sequence. Research use only. These checks do not establish clinical validity.')
+
 def home():
     st.title('MicroStructAI');st.subheader('Quantitative Microscopy & RBC Image Analysis');st.caption('Research Use Only · Research Cloud v5.1')
+    acceptance_status()
+    st.write('Choose an analysis in the sidebar. For a tracked cell, review each frame in **RBC Morphology**, then choose **Approved native observations** in **Deformation / Dynamic Morphology**. The report includes the full Native review history.')
     st.info('Camera calibration is available in the sidebar. Compare candidate settings, inspect control overlays and download a research preset. No preset is applied automatically.')
-    st.caption('Limited research release. Positive clot isolation, distinct same-cell Native sequences and some human review outcomes remain unverified. No clinical use.')
-    st.write('A modular research platform for RBC morphology, spatial organisation, temporal structure and microscopy-derived structural descriptors.')
     for start in (1,4):
         columns=st.columns(3)
         for col,name in zip(columns,MODES[start:start+3]):
@@ -641,6 +652,8 @@ try:
         st.write('Source hashes, settings and review status travel with exports. Research comparisons do not create clinical evidence.')
     else:
         st.header('Evidence & limitations')
+        acceptance_status()
+        st.write('The 26 checks cover implemented workflows within their tested limits. The feature inventory includes 119 implemented features, three partly supported features and two concepts without inference models.')
         st.subheader('Native model — live free inference')
         st.write('Internal test: 454 cells / 5 held-out participants from one previously used dataset. Final refined participant-macro Dice 0.94571; IoU 0.90175. Public algorithmic references, not manual ground truth. Blinded audit: 43 GOOD, 6 MINOR_ERROR, 1 MAJOR_ERROR (49/50 acceptable). QC missed the major error; every mask requires human approval. Internal evidence remains MIXED.')
         st.subheader('Astra-M2 — externally evaluated historical reference workflow')

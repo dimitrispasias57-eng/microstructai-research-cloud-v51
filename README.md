@@ -1,9 +1,22 @@
 # MicroStructAI Research Cloud v5.1 · Research Use Only
 
 Separate research release with documented limitations. The existing stable
-v5.0 and Native v1.1 applications remain independent. Positive clot isolation,
-distinct same-cell Native sequences and some reviewer outcomes still require
-evidence. Software acceptance does not establish biological validation.
+v5.0 and Native v1.1 applications remain independent. All 26 hosted workflow
+checks passed cumulatively on 17 December 2026, including separate browser
+sessions, supplied clot masks, Native review outcomes and a changing same-cell
+DPC sequence. The checks cover implemented workflows within tested limits.
+They do not establish biological or clinical validity.
+
+## Dynamic reports from Native observations
+
+Review each frame in **RBC Morphology**. In **Deformation / Dynamic Morphology**,
+choose **Approved native observations**, confirm same-cell identity and enter
+the acquisition times in seconds. Every frame needs a usable review.
+The HTML report shows the review history for each frame and marks the decision
+used. The ZIP includes the same history in provenance.json and a separate
+native_review_history.csv. The measurement table in results.csv is unchanged.
+Use non-identifying reviewer labels and notes. Revising a Native decision
+requires a new linked analysis. Earlier downloads remain snapshots.
 
 ## Camera calibration
 

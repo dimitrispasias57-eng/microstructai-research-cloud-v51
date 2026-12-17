@@ -69,10 +69,53 @@ def pca_loadings_bytes(loadings):
     """Retain descriptor identities in a flat CSV without changing loadings."""
     return csv_bytes(loadings.rename_axis('descriptor').reset_index())
 
+def native_review_metadata(records,times):
+    """Snapshot only the decisions belonging to this approved Native track."""
+    history=[]
+    counts={'GOOD':0,'MINOR_ERROR':0}
+    for i,(record,time_s) in enumerate(zip(records,times,strict=True),1):
+        revisions=record['revisions']
+        if not revisions or revisions[-1]!=record.get('review') or not revisions[-1].get('personally_inspected'):
+            raise ValueError('Native review history is incomplete. Check each observation before analysis.')
+        counts[revisions[-1]['quality']]+=1
+        mask_png=native.png_bytes(record['result']['mask'].astype('uint8')*255)
+        for number,decision in enumerate(revisions,1):
+            history.append({
+                'frame':i,'time_s':float(time_s),'filename':record['name'],'image_id':record['id'],
+                'source_sha256':record['source_sha256'],'mask_sha256':native.sha_bytes(mask_png),
+                'revision':number,'used_for_analysis':number==len(revisions),
+                **{k:decision[k] for k in ('revision_id','quality','reviewer','saved_utc','personally_inspected','notes')}
+            })
+    n=len(records)
+    summary=(f'{n}/{n} Native frames reviewed and usable. '
+             f"{counts['GOOD']} GOOD, {counts['MINOR_ERROR']} MINOR_ERROR.")
+    return {'human_review_status':summary,'native_review_history':history}
+
+def native_history_html(history):
+    if not history:return ''
+    rows=[]
+    for item in history:
+        state='Used' if item['used_for_analysis'] else 'Superseded'
+        values=(item['frame'],item['time_s'],item['filename'],item['revision'],state,
+                item['quality'],item['reviewer'],item['saved_utc'],item['notes'] or '—')
+        rows.append('<tr>'+''.join('<td>'+html.escape(str(v))+'</td>' for v in values)+'</tr>')
+    columns=('Frame','Time (s)','Source file','Revision','Decision status','Grade','Reviewer','Saved (UTC)','Notes')
+    return ('<section><h2 id="native-heading">Native review history</h2>'
+            '<p>Each frame uses its latest decision. Earlier decisions remain visible for comparison. '
+            'Full provenance includes image and revision IDs, inspection confirmations and SHA-256 hashes.</p>'
+            '<div class="table-scroll" role="region" aria-labelledby="native-heading" tabindex="0">'
+            '<table class="native-history"><thead><tr>'+
+            ''.join('<th scope="col">'+c+'</th>' for c in columns)+
+            '</tr></thead><tbody>'+''.join(rows)+'</tbody></table></div>'
+            '<p class="print-note">See the electronic report or native_review_history.csv for individual decisions.</p></section>')
+
 def bundle(module,frame,metadata,limitations,figures=None,extras=None):
     figures=figures or {};extras=extras or {}
     meta={'software':'MicroStructAI Research Cloud','version':VERSION,'module':module,**metadata,'research_use_only':True}
     review_status=metadata.get('human_review_status',metadata.get('review_status','Not declared for this analysis'))
+    history=metadata.get('native_review_history')
+    if history:
+        extras={**extras,'native_review_history.csv':csv_bytes(pd.DataFrame(history))}
     if 'reviews' in metadata:review_status=str(len(metadata['reviews']))+' explicitly reviewed observations; see provenance for the remaining observations'
     fields={'Scientific status':metadata.get('status','Research output; see module limitations'),
         'Inputs':metadata.get('input_count','Not declared'),'Analysed':metadata.get('analysed_count','Not declared'),
@@ -91,6 +134,8 @@ summary{cursor:pointer;font-weight:bold}pre{font-size:12px;white-space:pre-wrap;
 .table-scroll{width:100%;max-height:32rem;overflow:auto;border:1px solid #b8c9d1;border-radius:4px}
 .table-scroll:focus{outline:3px solid #24788a;outline-offset:2px}
 table{border-collapse:separate;border-spacing:0;font-size:12px;text-align:left}
+.native-history{width:100%}.native-history td:last-child{min-width:28ch;white-space:pre-wrap}
+.native-history td:nth-child(5){font-weight:bold}.native-history td:nth-child(8){min-width:17ch}
 td,th{padding:8px;border-right:1px solid #dde5e8;border-bottom:1px solid #dde5e8;vertical-align:top;min-width:10ch;max-width:32ch;overflow-wrap:anywhere}
 thead th{position:sticky;top:0;background:#edf5f7;z-index:1}tbody tr:nth-child(even){background:#f7f9fa}
 .print-note{display:none}@media(max-width:600px){main{margin:0;padding:16px}h1{font-size:22px}}
@@ -98,7 +143,7 @@ thead th{position:sticky;top:0;background:#edf5f7;z-index:1}tbody tr:nth-child(e
     report=('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; img-src data:; style-src &apos;unsafe-inline&apos;; base-uri &apos;none&apos;; form-action &apos;none&apos;"><title>MicroStructAI research report</title><style>'+style+'</style></head><body><main>'
         '<h1>MicroStructAI Research Cloud '+VERSION+'</h1><h2>'+html.escape(module)+'</h2>'
         '<p class="ruo">Research Use Only. No diagnostic or clinical interpretation.</p><p>'+html.escape(limitations)+'</p>'
-        +summary+
+        +summary+native_history_html(history)+
         '<p class="muted">'+str(len(frame))+' result rows · '+str(len(frame.columns))+' columns. Observations are not necessarily independent samples.</p>'
         + ('<h2>Figures</h2>'+pictures if pictures else '')
         + '<h2 id="results-heading">Complete results</h2><p id="table-help">Scroll within this table horizontally and vertically to inspect all columns and rows. Keyboard: focus the table and use arrow keys. No result columns are omitted. The full table is also in results.csv in the ZIP download.</p>'
