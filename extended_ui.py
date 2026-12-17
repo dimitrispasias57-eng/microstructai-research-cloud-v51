@@ -358,6 +358,10 @@ def device(api):
 
 def review(api):
     module=NAMES[9];api['header'](module);rc=e.review_engine()
+    def discard_queue():
+        st.session_state.pop('review_queue',None)
+        st.session_state.exports.pop(module,None)
+        api['invalidate_review_dynamics']()
     adapter=st.radio('Start with',['PathOlOgics v0.1 original target crops','RedTell v0.2 original grayscale images','Supplied masks for review / replacement'],key='review_adapter')
     same_cell=st.checkbox('One ordered SAME-CELL sequence (exactly one instance per observation)',key='review_same_cell')
     st.caption('PathOlOgics: native 80×80 RGB target-object crops only; mixed patient-disjoint evidence, not RBC identity. RedTell: frozen classical grayscale instance proposal; development-only, all 92 historical images consumed, no donor-independent validation. Neither replaces the 96×96 native model.')
@@ -366,12 +370,17 @@ def review(api):
     if demo:
         yy,xx=np.mgrid[:80,:80];a=np.full((80,80,3),230,np.uint8);a[(xx-40)**2+(yy-40)**2<17**2]=[100,80,90];values=[('synthetic_target.png',b.native.png_bytes(a))]
     else:values=[(f.name,f.getvalue()) for f in uploads or []]
-    if not values:return
-    if len(values)>24 or sum(len(p) for _,p in values)>32*1024**2:raise ValueError('Review queue: ≤24 images and 32 MiB source bytes. No truncation.')
+    if not values:
+        discard_queue()
+        return
+    if len(values)>24 or sum(len(p) for _,p in values)>32*1024**2:
+        discard_queue()
+        raise ValueError('Review queue: ≤24 images and 32 MiB source bytes. No truncation.')
     confirmed=st.checkbox('The selected method fits this domain and boundaries are resolvable; I will review every proposal.',key='review_domain')
     token=api['signature']([[(n,b.native.sha_bytes(p)) for n,p in values],adapter,same_cell,confirmed]);bundle=st.session_state.get('review_queue')
-    if bundle and bundle['token']!=token:st.session_state.pop('review_queue',None);st.session_state.exports.pop(module,None);bundle=None
+    if bundle and bundle['token']!=token:discard_queue();bundle=None
     if st.button('Load / propose review masks',disabled=not confirmed):
+        discard_queue()
         queue=rc.ReviewSession()
         with e.capacity():
             for name,payload in values:
@@ -388,11 +397,15 @@ def review(api):
     reviewer=st.text_input('Reviewer identity',key='review_identity');notes=st.text_area('Review notes',key='review_notes')
     replacement=api['upload']('Optional corrected mask: exact dimensions and same label semantics','review_replacement',False,['png','tif','tiff','bmp'])
     if replacement and st.button('Replace mask and invalidate prior acceptance'):
-        bundle['queue'].replace(r,replacement.getvalue(),replacement.name);st.session_state.exports.pop(module,None);st.rerun()
+        bundle['queue'].replace(r,replacement.getvalue(),replacement.name)
+        api['invalidate_review_dynamics']()
+        st.session_state.exports.pop(module,None);st.rerun()
     inspection=st.checkbox('I personally inspected this original/mask and the full target boundary.',key='review_inspected_'+name)
     for col,action in zip(st.columns(3),('ACCEPT','REJECT','REVIEW')):
         if col.button(action,key='review_'+action,disabled=not reviewer.strip() or (action=='ACCEPT' and not inspection)):
-            r.decide(action,confirmed=inspection);bundle['reviewer_events'].append(dict(case=name,action=action,reviewer=reviewer,notes=notes,token=r.token(),utc=api['now']()));st.session_state.exports.pop(module,None);st.rerun()
+            r.decide(action,confirmed=inspection)
+            api['invalidate_review_dynamics']()
+            bundle['reviewer_events'].append(dict(case=name,action=action,reviewer=reviewer,notes=notes,token=r.token(),utc=api['now']()));st.session_state.exports.pop(module,None);st.rerun()
     if not r.eligible or r.decision!='ACCEPT':st.info('Fresh explicit acceptance required; supplied status alone is not counted as human review.');return
     if same_cell and len(np.unique(r.mask[r.mask>0]))!=1:st.warning('Replacement no longer has exactly one instance; dynamic handoff remains blocked.');return
     if st.button('Measure current accepted mask'):

@@ -391,6 +391,13 @@ def temporal_page():
                         plot_x='time_s',plot_default=['analysis_value'],
                         plot_labels={'x_label':'Recording time (s)','y_label':str(result['descriptor'])+' ('+str(result['units'])+')','title':'Temporal structural trajectory'})
 
+def invalidate_review_dynamics():
+    # The source widget expires on navigation. Keep the dependency with the result.
+    if st.session_state.pop('dyn_from_review',False):
+        st.session_state.pop('dyn_signature',None)
+        st.session_state.pop('dyn_result',None)
+        st.session_state.exports.pop(MODES[4],None)
+
 def dynamics_page():
     header(MODES[4]);st.info('For original same-cell DPC crops, first use RBC Morphology and approve each mask. Otherwise supply externally reviewed binary whole-cell masks. No cell identity is inferred.')
     route=st.radio('Tracked-mask source',['Supplied reviewed masks','Approved native observations','Reviewed classical same-cell proposals','Synthetic tracked masks — software fixture'],key='dyn_route')
@@ -433,6 +440,7 @@ def dynamics_page():
         times=[float(x.strip()) for x in ts.split(',')]
         if len(times)!=len(masks):raise ValueError('Timestamp count must equal mask count; none are discarded.')
         result=b.dynamics.analyze_masks(times,masks,config);st.session_state.dyn_result=result;st.session_state.dyn_signature=sig
+        st.session_state.dyn_from_review=route.startswith('Reviewed classical')
     result=st.session_state.get('dyn_result')
     if result:
         st.json(b.json_safe(result['metrics']));st.write('QC',result['qc']);table=pd.DataFrame(result['rows'])
@@ -484,7 +492,7 @@ try:
     if mode==MODES[0]:home()
     elif mode==MODES[1]:morphology_page()
     elif mode in (MODES[2],MODES[5],xui.NAMES[3]):spatial_page(mode)
-    elif mode in xui.PAGES:xui.PAGES[mode]({'header':header,'upload':upload,'signature':signature,'show':show_table_plot,'export':export_view,'now':now})
+    elif mode in xui.PAGES:xui.PAGES[mode]({'header':header,'upload':upload,'signature':signature,'show':show_table_plot,'export':export_view,'now':now,'invalidate_review_dynamics':invalidate_review_dynamics})
     elif mode==MODES[3]:temporal_page()
     elif mode==MODES[4]:dynamics_page()
     elif mode==MODES[6]:validation_page()
