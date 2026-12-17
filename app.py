@@ -56,6 +56,13 @@ def export_view(module,frame,metadata,figures=None,extras=None):
     metadata={'session_id':st.session_state.session_id,'deployment':deployment_identity(),'status':BADGES[module],'project':st.session_state.get('project_label',''),'project_notes':st.session_state.get('project_notes',''),**metadata}
     package=rpt.bundle(module,frame,metadata,LIMITS[module],figures,extras)
     st.session_state.exports[module]=package
+    if download_slot is None:
+        serve_downloads(module,metadata,package,figures or {},extras or {})
+    else:
+        with download_slot.container():
+            serve_downloads(module,metadata,package,figures or {},extras or {})
+
+def serve_downloads(module,metadata,package,figures,extras):
     st.subheader('Export')
     panel=metadata.get('object_panel')
     label=suffix=''
@@ -71,10 +78,24 @@ def export_view(module,frame,metadata,figures=None,extras=None):
         suffix=f'_object_panel_{number}'
         st.caption('The CSV covers the recording. After switching frames, wait for the report and ZIP buttons to show the intended panel.')
         st.text(f"Prepared panel {number} — {panel['filename']}")
+    # Use only internal view names. Keep the prior panel and review revision identifiers.
+    view=None
+    if module in (xui.research.CAMERA,xui.research.HANDOFF):
+        view=metadata['workflow']
+    elif panel and 'object_plot.json' in extras:
+        view=json.loads(extras['object_plot.json'])['display']
+    elif 'legacy_rbc_qc.png' in figures:
+        view='Historical QC'
+    elif 'historical_scores.png' in figures:
+        view='Historical PCA'
+    if view:
+        label+=' · '+view
+        suffix+='_'+view.lower().replace(' ','_')
+        st.caption('Wait for the requested view on the download buttons before saving.')
     a,c,d=st.columns(3)
     # Serve the prepared bytes without starting a rerun that clears this export
     # and can be interrupted by navigation. Input and review edits still rerun.
-    csv_label,csv_suffix=(label,suffix) if module==MODES[1] else ('','')
+    csv_label,csv_suffix=(label,suffix) if module==MODES[1] or view else ('','')
     a.download_button('Results CSV'+csv_label,package['csv'],module.split('/')[0].strip().replace(' ','_')+csv_suffix+'.csv','text/csv',key=module+'_csv'+csv_suffix,on_click='ignore')
     # Deliver the generated UTF-8 bytes as a file, with the same payload as report.html in the ZIP.
     c.download_button('Research report (HTML)'+label,package['html'],'microstructai_report'+suffix+'.html','application/octet-stream',key=module+'_html'+suffix,on_click='ignore')
@@ -552,6 +573,7 @@ def home():
     for name in xui.NAMES[1:]:
         with st.expander(name):st.caption(BADGES[name]);st.write(LIMITS[name])
 
+download_slot=None
 try:
     b.verify_vendors();ext.verify_helpers()
     # Re-publish only after this page's current inputs/review pass its gates.
@@ -560,7 +582,17 @@ try:
         st.session_state.exports.pop(mode,None)
     if mode==MODES[0]:home()
     elif mode==MODES[1]:morphology_page()
-    elif mode in (MODES[2],MODES[5],xui.NAMES[3]):spatial_page(mode)
+    elif mode in (MODES[2],xui.NAMES[4],xui.NAMES[12],xui.research.CAMERA,xui.research.HANDOFF):
+        # Empty the previous download area before expensive diagnostics start.
+        # Conditional widgets inside the body cannot shift this slot.
+        body=st.container()
+        download_slot=st.empty()
+        with body:
+            if mode in (MODES[2],MODES[5],xui.NAMES[3]):
+                spatial_page(mode)
+            else:
+                xui.PAGES[mode]({'header':header,'upload':upload,'signature':signature,'show':show_table_plot,'export':export_view,'now':now,'invalidate_review_dynamics':invalidate_review_dynamics})
+    elif mode in (MODES[5],xui.NAMES[3]):spatial_page(mode)
     elif mode in xui.PAGES:xui.PAGES[mode]({'header':header,'upload':upload,'signature':signature,'show':show_table_plot,'export':export_view,'now':now,'invalidate_review_dynamics':invalidate_review_dynamics})
     elif mode==MODES[3]:temporal_page()
     elif mode==MODES[4]:dynamics_page()
