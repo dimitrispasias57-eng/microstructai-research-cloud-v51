@@ -100,7 +100,7 @@ def morphology_page():
     selected=st.selectbox('Observation',range(len(records)),format_func=lambda i:f'{i+1}. {records[i]["name"]}',key='native_case')
     r=records[selected]
     if st.checkbox('Show original only',key='native_original'):st.image(r['image'],width=384)
-    else:st.image(b.native.panel(r['image'],r['result']['mask']),caption='Original · mask · overlay · contour',width=1000)
+    else:st.image(b.native.panel(r['image'],r['result']['mask']),caption='Original · mask · overlay · contour',width='stretch')
     st.write('QC / routing:',r['result']['details']['status'],r['result']['details']['qc_flags'])
     with st.form('native_review_'+r['id']):
         reviewer=st.text_input('Reviewer identity');quality=st.selectbox('Quality',['Choose explicitly','GOOD','MINOR_ERROR','MAJOR_ERROR','REVIEWER_UNCERTAIN'])
@@ -159,7 +159,7 @@ def spatial_page(kind):
         st.session_state.pop(prefix+'_result',None);st.session_state.exports.pop(kind,None)
         return
     frames=b.decode_batch(vals);first=frames[0]['image']
-    st.image(b.display_u8(first),caption='Original source; channels retained',width=500)
+    st.image(b.display_u8(first),caption='Original source; channels retained',width='content')
     config={'supplied':start.startswith('Supplied'),'archive':archive_identity}
     study=st.text_input('Study / recording label (no personal identifiers)',key=prefix+'_study')
     if is_clot:
@@ -207,7 +207,7 @@ def spatial_page(kind):
         if first.ndim==3:
             cols=st.columns(3)
             for j,c in enumerate(cols):c.image(b.display_u8(first[...,j]),caption=['Red','Green','Blue'][j])
-        st.image(b.display_u8(b.plane(first,config['channel'])),caption='Selected channel preview',width=500)
+        st.image(b.display_u8(b.plane(first,config['channel'])),caption='Selected channel preview',width='content')
         config['polarity']=st.selectbox('Target intensity',['bright','dark'],key=prefix+'_polarity')
         config['threshold']=st.selectbox('Experimental threshold method',['otsu','adaptive','percentile'],key=prefix+'_threshold')
         config['min_area']=st.number_input('Minimum connected-region area (pixels²)',min_value=0,max_value=100000,value=40,key=prefix+'_min')
@@ -254,8 +254,8 @@ def spatial_page(kind):
     else:records=old['result'];table=None
     idx=st.selectbox('Inspect observation',range(len(records)),format_func=lambda i:records[i]['name'],key=prefix+'_inspect')
     rec=records[idx];a=rec.get('original_roi',rec.get('image'));mask=np.asarray(rec['mask'],bool)
-    if st.checkbox('Original only — hide proposal',key=prefix+'_original'):st.image(b.display_u8(a),width=600)
-    else:st.image(rpt.panel(a,mask),caption='Original · proposed mask · overlay · contour',width=1100)
+    if st.checkbox('Original only — hide proposal',key=prefix+'_original'):st.image(b.display_u8(a),width='content')
+    else:st.image(rpt.panel(a,mask),caption='Original · proposed mask · overlay · contour',width='stretch')
     if is_rbc:
         with st.expander('Existing preprocessing and removed-region diagnostics'):
             source_preview=previews[idx]
@@ -263,7 +263,7 @@ def spatial_page(kind):
                 value=source_preview.get(key)
                 if isinstance(value,np.ndarray) and value.ndim in (2,3):st.image(b.display_u8(value),caption=key+' — display only, no metric recalculation',width=600)
             st.json(b.json_safe(source_preview.get('provenance',{})))
-    if not is_rbc and config['illumination']:st.image(b.display_u8(rec['corrected']),caption='Selected-channel preprocessing preview',width=500)
+    if not is_rbc and config['illumination']:st.image(b.display_u8(rec['corrected']),caption='Selected-channel preprocessing preview',width='content')
     review_mode=st.radio('Review workflow',['Inspect every mask','Batch-reviewed — all masks personally inspected']+(['Unreviewed exploratory analysis'] if is_rbc or is_clot else []),key=prefix+'_review_mode')
     reviewer=st.text_input('Reviewer identity (for reviewed records)',key=prefix+'_reviewer')
     if review_mode.startswith('Inspect'):
