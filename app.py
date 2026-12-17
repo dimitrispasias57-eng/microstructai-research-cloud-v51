@@ -121,20 +121,19 @@ def morphology_page():
                 st.session_state.exports.pop(MODES[1],None)
                 st.success(f"Review saved in this session. Preparing revision {sum(len(item['revisions']) for item in records)}.")
     frame=pd.DataFrame(b.native_exports.rows(records));accepted=int((frame.measurement_status=='HUMAN_REVIEWED_RESEARCH_MEASUREMENT').sum())
-    # Discard the previous download controls before showing the new coverage.
-    results_slot=st.empty()
-    with results_slot.container():
-        st.metric('Human-approved usable / uploaded observations',f'{accepted} / {len(records)}')
-        st.caption('Unreviewed, rejected and uncertain morphology remains withheld. Repeated observations are not independent cells.')
-        distribution={}
-        available=[c for c in frame if pd.api.types.is_numeric_dtype(frame[c]) and not pd.api.types.is_bool_dtype(frame[c]) and c not in ('position','index')]
-        if accepted and available:
-            metric=st.selectbox('Morphology distribution',available,key='native_distribution')
-            distribution['morphology_distribution.png']=rpt.distribution_bytes(frame.loc[frame.measurement_status=='HUMAN_REVIEWED_RESEARCH_MEASUREMENT'],metric)
-            st.image(distribution['morphology_distribution.png'])
-        show_table_plot(MODES[1],frame,{'input_count':len(records),'analysed_count':accepted,'reviewed_coverage':accepted/len(records),'science':b.native.verify_science()},
-                        {'selected_panels.png':b.native.png_bytes(b.native.panel(r['image'],r['result']['mask'])),**distribution},
-                        {'native_review_backup_and_masks.zip':b.native_exports.zip_bytes(records)})
+    # Publish coverage only after all matching download controls are ready.
+    coverage=st.empty()
+    st.caption('Unreviewed, rejected and uncertain morphology remains withheld. Repeated observations are not independent cells.')
+    distribution={}
+    available=[c for c in frame if pd.api.types.is_numeric_dtype(frame[c]) and not pd.api.types.is_bool_dtype(frame[c]) and c not in ('position','index')]
+    if accepted and available:
+        metric=st.selectbox('Morphology distribution',available,key='native_distribution')
+        distribution['morphology_distribution.png']=rpt.distribution_bytes(frame.loc[frame.measurement_status=='HUMAN_REVIEWED_RESEARCH_MEASUREMENT'],metric)
+        st.image(distribution['morphology_distribution.png'])
+    show_table_plot(MODES[1],frame,{'input_count':len(records),'analysed_count':accepted,'reviewed_coverage':accepted/len(records),'science':b.native.verify_science()},
+                    {'selected_panels.png':b.native.png_bytes(b.native.panel(r['image'],r['result']['mask'])),**distribution},
+                    {'native_review_backup_and_masks.zip':b.native_exports.zip_bytes(records)})
+    coverage.metric('Human-approved usable / uploaded observations',f'{accepted} / {len(records)}')
 
 def invalidate_recording_outputs(prefix):
     # Child widgets expire on navigation. Only discard results computed from
