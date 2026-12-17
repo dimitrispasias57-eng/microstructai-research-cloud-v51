@@ -29,6 +29,8 @@ NAMES+=['Experimental Proposals / Mask Review']
 NAMES+=['Multi-sample Comparison']
 NAMES+=['Independent-recording Batch']
 NAMES+=['Historical Object Recording']
+import research_tools as research
+NAMES += [research.CAMERA, research.HANDOFF]
 BADGES={NAMES[0]:'SESSION-OWNED RESEARCH WORKSPACE',NAMES[1]:'EXTERNALLY EVALUATED REFERENCE WORKFLOW — ADVANCED / LOCAL ONLY',
  NAMES[2]:'RESEARCH USE WITH LIMITATIONS',NAMES[3]:'EXPLORATORY',NAMES[4]:'EXPLORATORY',NAMES[5]:'EXPLORATORY',NAMES[6]:'RESEARCH USE WITH LIMITATIONS',NAMES[7]:'EXPLORATORY',NAMES[8]:'EXPLORATORY',NAMES[9]:'RESEARCH USE WITH LIMITATIONS — EXPERIMENTAL PROPOSALS'}
 LIMITS={NAMES[0]:'Ephemeral session, not permanent storage. No PHI or confidential data.',
@@ -45,6 +47,10 @@ BADGES[NAMES[10]]='EXPLORATORY'
 LIMITS[NAMES[10]]='Stored results only; no re-segmentation. Samples must be comparable and independently defined. Frames are not independent replicates. No instrument, clinical or mechanistic equivalence.'
 BADGES[NAMES[11]]='RESEARCH / EXPLORATORY STRUCTURAL ANALYSIS'
 LIMITS[NAMES[11]]='Separate recordings retain their frozen start/QC/reference normalization. No independent image-rheology validation; never split one recording into folders to evade limits. Unreviewed automated outputs are not accepted masks or ground truth.'
+BADGES[research.CAMERA]='RESEARCH ONLY · DIAGNOSTICS'
+LIMITS[research.CAMERA]='No tuning, calibration search or automatic preset changes. Debug outputs are isolated. The alternate RBC reference disables maximum-gap filtering.'
+BADGES[research.HANDOFF]='RESEARCH ONLY · INPUT AUDIT'
+LIMITS[research.HANDOFF]='No external inference, reviewer substitution, mechanism classification or mechanical prediction. Synthetic examples are software tests only.'
 BADGES[NAMES[12]]='EXPLORATORY — HISTORICAL OBJECT MODE'
 LIMITS[NAMES[12]]='Generic detected structures, not RBC plasma gaps or identified cells. The historical recording scores, optical/POD preprocessing and conventions are distinct from General Structural Analysis and RBC scores. No clinical, rheological or mechanical validation.'
 
@@ -96,6 +102,8 @@ def advanced(api):
     st.warning('This is a stronger type of evidence (external evaluation), not proof of greater accuracy than Native U-Net: the cohorts and selections are not paired. Selective coverage remains a major limitation; abstentions are not successful segmentations.')
     st.info('The existing authenticated external-model runtime is not a self-contained €0 Streamlit dependency. Use the preserved supervised local/reference workflow. This page neither starts inference nor substitutes a different model.')
     st.write('To compare independently produced masks here, use Ground-Truth / Validation. Do not label computer-assisted reviewed masks as independent manual ground truth.')
+
+    st.info('Open External evidence / Research inputs to check a local case list, abstentions and paired reviewer coverage.')
 
 def instances(api):
     module=NAMES[2];api['header'](module)
@@ -180,7 +188,16 @@ def pca(api):
     st.dataframe(p.scores);st.dataframe(p.loadings);st.write('Explained variance',p.explained_variance.to_dict())
     figures={'pca_scores.png':rpt.pca_figure_bytes(p.scores),'pca_loadings.png':rpt.loadings_figure_bytes(p.loadings)}
     for image in figures.values():st.image(image)
-    api['export'](module,p.scores,{'input_count':len(data),'analysed_count':len(p.scores),'features':columns,'standardisation':'Frozen StandardScaler then PCA','explained_variance':p.explained_variance.to_dict()},figures,{'loadings.csv':rpt.pca_loadings_bytes(p.loadings),'explained_variance.csv':rpt.csv_bytes(p.explained_variance.rename('explained_variance').rename_axis('component').reset_index())})
+    extras={}
+    if st.checkbox('Include historical PCA plots'):
+        from modules import plotting as plots
+        if any(len(str(col))>80 or '$' in str(col) for col in columns):
+            raise ValueError('Use short plain text feature labels for historical PCA plots.')
+        with e.capacity():
+            research.gallery(plots.plot_pca_scatter,(p.scores,p.explained_variance),'historical_scores',figures,extras)
+            research.gallery(plots.plot_pc1_over_index,(p.scores,),'historical_index',figures,extras)
+            research.gallery(plots.plot_pc1_loadings,(p.loadings,),'historical_loadings',figures,extras)
+    api['export'](module,p.scores,{'input_count':len(data),'analysed_count':len(p.scores),'features':columns,'standardisation':'Frozen StandardScaler then PCA','explained_variance':p.explained_variance.to_dict()},figures,{**extras,'loadings.csv':rpt.pca_loadings_bytes(p.loadings),'explained_variance.csv':rpt.csv_bytes(p.explained_variance.rename('explained_variance').rename_axis('component').reset_index())})
 
 def session_records(prefix):
     slot=st.session_state[prefix+'_result']
@@ -578,7 +595,8 @@ def legacy_objects(api):
         figures['object_diagnostic.png']=rpt.existing_figure_bytes(factory,table,axis);st.image(figures['object_diagnostic.png'])
         extras['object_diagnostic.svg']=rpt.existing_figure_bytes(factory,table,axis,format='svg')
         extras['object_diagnostic.pdf']=rpt.existing_figure_bytes(factory,table,axis,format='pdf')
+    research.object_plots(engine,table,figures,extras)
     panel={'observation_1based':index+1,'filename':preview['filename'],'image_sha256':b.native.sha_bytes(figures['object_panels.png'])}
     api['show'](module,table,{'input_count':len(frames),'analysed_count':len(table),'object_panel':panel,'configuration':result['params'],'target':target,'source_token':token,'sources':[f['metadata'] for f in frames],'reviews':saved['reviews'],'warnings':result.get('warnings',[]),'host_resources':saved.get('host_resources',{})},figures,extras)
 
-PAGES={NAMES[0]:project,NAMES[1]:advanced,NAMES[2]:instances,NAMES[4]:pca,NAMES[5]:structures,NAMES[6]:flow,NAMES[7]:comparison,NAMES[8]:device,NAMES[9]:review,NAMES[10]:multi_sample,NAMES[11]:batch,NAMES[12]:legacy_objects}
+PAGES={NAMES[0]:project,NAMES[1]:advanced,NAMES[2]:instances,NAMES[4]:pca,NAMES[5]:structures,NAMES[6]:flow,NAMES[7]:comparison,NAMES[8]:device,NAMES[9]:review,NAMES[10]:multi_sample,NAMES[11]:batch,NAMES[12]:legacy_objects,research.CAMERA:research.camera,research.HANDOFF:research.handoff}

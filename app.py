@@ -149,6 +149,7 @@ def invalidate_recording_outputs(prefix):
     # Child widgets expire on navigation. Only discard results computed from
     # this recording, preserving independent uploads and other recordings.
     st.session_state.pop(prefix+'_table',None)
+    st.session_state.pop(prefix+'_movie_meta',None)
     for child,page in (('temp',MODES[3]),('pca',xui.NAMES[4]),('detail',xui.NAMES[5])):
         if st.session_state.get(child+'_recording')==prefix:
             st.session_state.pop(child+'_recording',None)
@@ -163,9 +164,23 @@ def spatial_page(kind):
         for i,(name,data) in enumerate(vals[:1]):st.download_button('Download one synthetic image',data,name,'image/png',key=prefix+'_fixture')
         demo=st.checkbox('Use eight synthetic images instead of uploads',key=prefix+'_demo')
     start=st.radio('Start with',['Original image / image sequence','Supplied binary masks — advanced/trusted'] if not is_rbc else ['Original RBC recording / image sequence'],key=prefix+'_start')
-    transport=st.radio('Upload format',['Individual image files','ZIP of image files / recordings'],key=prefix+'_transport')
+    import recording_video as video
+    options=['Individual image files','ZIP of image files / recordings','Image folder']
+    if not is_clot and not start.startswith('Supplied'):options.append('Video container')
+    transport=st.radio('Upload format',options,key=prefix+'_transport')
+    if demo or transport!='Video container':st.session_state.pop(prefix+'_video_data',None)
     vals=[];archive_identity=None
-    if transport.startswith('Individual'):
+    if demo:
+        vals=b.fixture_frames()
+    elif transport=='Video container':
+        st.caption('MP4, MOV or AVI · one video stream · 2–200 frames with timestamps · no resizing or sampling. Only upload authorised, de-identified material, including audio and metadata.')
+        file=upload('Complete video recording',prefix+'_movie',False,['mp4','mov','avi'])
+        vals,archive_identity=video.video_input(file,prefix,is_rbc)
+    elif transport=='Image folder':
+        st.caption('Select a single flat folder containing only your complete de-identified recording. Check for unrelated files before upload.')
+        vals=video.folder(upload('Recording folder',prefix+'_folder','directory'))
+        archive_identity={'transport':'browser folder'}
+    elif transport.startswith('Individual'):
         files=upload('Images (natural filename order; no resizing)',prefix+'_upload');vals=payloads(files)
     else:
         archive=upload('ZIP: one recording per folder; no video containers',prefix+'_archive',False,['zip'])
@@ -173,7 +188,7 @@ def spatial_page(kind):
             groups=ext.archive_groups(archive.getvalue());group=st.selectbox('Recording to analyse (no merging across folders)',list(groups),key=prefix+'_archive_group')
             vals=[(f.name,f.getvalue()) for f in groups[group]];archive_identity={'sha256':b.native.sha_bytes(archive.getvalue()),'selected_group':group,'other_groups_not_analysed':[g for g in groups if g!=group]}
             st.caption('Only the explicitly selected complete recording is analysed. Other folders are not silently pooled or counted as processed.')
-    if demo:vals=b.fixture_frames();archive_identity=None
+    movie=archive_identity if archive_identity and 'fps_exact' in archive_identity else None
     st.caption('200 files maximum; 32 MiB compressed and 16 million channel-pixels total. Larger complete recordings: LOCAL/ADVANCED ONLY.')
     if not vals:
         invalidate_recording_outputs(prefix)
@@ -210,14 +225,18 @@ def spatial_page(kind):
         method=st.selectbox('Gap proposal workflow',['Seed-and-grow gap detection','Adaptive gap detection — no POD removal'],key='rbc_method')
         params['rbcAnalysisMethod']='Standard RBC Gap Mode' if method.startswith('Seed') else 'Conservative RBC Gap Mode'
         params['trackDark']=st.checkbox('Target dark regions (not automatically plasma gaps)',key='rbc_dark')
-        params['matlab_fps']=st.number_input('Recorded frame rate (frames/s)',min_value=.001,value=1.,key='rbc_fps')
+        if movie:
+            from fractions import Fraction
+            params['matlab_fps']=float(Fraction(movie['fps_exact']))
+            st.caption('Frame rate locked to the uniform presentation intervals. Confirm these match acquisition.')
+        else:params['matlab_fps']=st.number_input('Recorded frame rate (frames/s)',min_value=.001,value=1.,key='rbc_fps')
         params['cropFrac']=st.slider('Centred field fraction',.1,1.,float(params['cropFrac']),key='rbc_crop')
         with st.expander('Existing preprocessing / POD diagnostics — advanced'):
             st.caption('These expose existing engine controls, not a new calibration. Experimental POD residuals can change masks; primary/no-POD results remain distinguishable in the exports.')
             params['removeModes']=st.number_input('Leading POD modes removed',min_value=0,max_value=10,value=int(params.get('removeModes',1)),key='rbc_pod_modes')
             if st.checkbox('Use experimental POD-removed primary branch',key='rbc_pod_primary'):
                 params['rbcAnalysisMethod']='Experimental POD-removed RBC Mode'
-        timing=st.checkbox('I confirm natural filename order and uniform timing for this recording.',key='rbc_time')
+        timing=st.checkbox('I confirm natural filename order and uniform timing for this recording.',key='rbc_time'+(movie['sha256'] if movie else ''))
         st.caption('Frozen start detection, QC, score normalisation and formulas are retained. Original parameter names are preserved in exports for reproducibility.')
         config={'params':params,'timing_confirmed':timing,'archive':archive_identity}
         st.download_button('Export current acquisition settings',camera_preset_json('User-stated acquisition',params,'not recalibrated',False).encode(),'acquisition_preset.json','application/json')
@@ -346,6 +365,10 @@ def spatial_page(kind):
                 figures['qc_marked_trajectory.png']=rpt.existing_figure_bytes(qp.plot_qc_metric,table,chosen_qc,axis,show_excluded=excluded)
                 st.image(figures['qc_marked_trajectory.png']);detail=qp.qc_details(table,chosen_qc);st.dataframe(detail)
                 extras['qc_marked_values.csv']=rpt.csv_bytes(detail)
+                if st.checkbox('Include historical QC line plot'):
+                    from modules.plotting import plot_rbc_metric_lines_qc
+                    st.caption('Historical QC inclusion flags control this display. Compare with the stored QC details above.')
+                    xui.research.gallery(plot_rbc_metric_lines_qc,(table,[chosen_qc],axis),'legacy_rbc_qc',figures,extras)
         with st.expander('Existing RBC correlation matrix / distributions'):
             if st.checkbox('Show frozen Spearman correlation matrix',key='rbc_corr'):
                 from modules.plotting import plot_rbc_spearman_correlation_matrix
@@ -358,6 +381,13 @@ def spatial_page(kind):
             hist_columns=[c for c in table if pd.api.types.is_numeric_dtype(table[c]) and not pd.api.types.is_bool_dtype(table[c])]
             descriptor=st.selectbox('Distribution descriptor',['None']+hist_columns,key='rbc_hist')
             if descriptor!='None':figures['rbc_distribution.png']=rpt.distribution_bytes(table,descriptor);st.image(figures['rbc_distribution.png'])
+    if movie:
+        names=[row['filename'] for row in movie['frames']]
+        if names!=[r['name'] for r in records] or len(names)!=len(table):
+            raise ValueError('Cannot map the video timestamps to these observations.')
+        table['video_time_s']=[row['video_time_s'] for row in movie['frames']]
+        extras['video.json']=json.dumps(movie,indent=2).encode()
+    st.session_state[prefix+'_movie_meta']=movie
     show_table_plot(kind,table,metadata,figures,extras)
     st.session_state[prefix+'_table']=table.copy()
     st.caption('Additional structural detail, topology, networks, sensitivity and gap persistence are available in Structural Detail / QC / Robustness for this session’s masks.')
@@ -381,7 +411,7 @@ def spatial_page(kind):
 
 def temporal_page():
     header(MODES[3])
-    st.info('Image-sequence analysis is available in RBC Aggregation / Spatial Structure and General Structural Analysis. Analyse and review the sequence there, then select its results here. A reusable video-container uploader has not yet been established by the historical audit; dataset-specific research extractors are not a supported app workflow.')
+    st.info('Open General Structural Analysis or RBC Aggregation / Spatial Structure and choose Video container, Image folder, ZIP or individual images. Analyse and review the sequence there, then choose its results here. Video uses every presentation timestamp. Variable timing requires General.')
     sources=['Uploaded metric CSV','Synthetic curve — software fixture']+[f'{p} sequence results' for p in ['rbc','general'] if p+'_table' in st.session_state]
     source=st.selectbox('Trajectory source',sources,key='temp_source')
     if source.startswith('Uploaded'):
@@ -394,15 +424,21 @@ def temporal_page():
     else:data=st.session_state[source.split()[0]+'_table'].copy()
     st.dataframe(data.head())
     column=st.selectbox('Descriptor',list(data),index=list(data).index('gap_area_fraction') if 'gap_area_fraction' in data else 0,key='temp_col')
-    axis=st.radio('Time axis',['Explicit timestamp column','Uniform recorded FPS'],key='temp_axis')
-    time_col=st.selectbox('Timestamp column (seconds)',list(data),key='temp_timecol') if axis.startswith('Explicit') else None
-    fps=st.number_input('Frame rate (frames/s)',min_value=.001,value=1.,key='temp_fps') if not time_col else None
-    timing=st.checkbox('The time axis is documented and applies to these observations.',key='temp_timing')
+    movie=st.session_state.get(source.split()[0]+'_movie_meta') if source.endswith(' sequence results') else None
+    if movie:
+        time_col='video_time_s'
+        fps=None
+        st.caption('Time axis locked to video presentation times in seconds from the first frame.')
+    else:
+        axis=st.radio('Time axis',['Explicit timestamp column','Uniform recorded FPS'],key='temp_axis')
+        time_col=st.selectbox('Timestamp column (seconds)',list(data),key='temp_timecol') if axis.startswith('Explicit') else None
+        fps=st.number_input('Frame rate (frames/s)',min_value=.001,value=1.,key='temp_fps') if not time_col else None
+    timing=st.checkbox('The time axis is documented and applies to these observations.',key='temp_timing'+(movie['sha256'] if movie else ''))
     qc=st.selectbox('QC-valid column',['Not supplied']+list(data),key='temp_qc')
     with st.expander('Optional event/baseline evidence for qualified timing'):
         event=st.checkbox('Experimental t0 is known',key='temp_event');offset=st.number_input('Event offset from first observation (s)',min_value=0.,value=0.,key='temp_offset')
         initial=st.checkbox('Initial baseline is appropriate for this event',key='temp_baseline');evidence=st.text_input('Timing/baseline evidence',key='temp_evidence')
-    current_sig=signature([source,data.to_json(),column,time_col,fps,timing,qc,event,offset,initial,evidence])
+    current_sig=signature([source,movie,data.to_json(),column,time_col,fps,timing,qc,event,offset,initial,evidence])
     if st.session_state.get('temp_signature')!=current_sig:
         st.session_state.pop('temp_result',None);st.session_state.exports.pop(MODES[3],None)
         st.session_state.temp_signature=current_sig
@@ -416,7 +452,7 @@ def temporal_page():
         st.json(b.json_safe(result['qualified_timing']));table=pd.DataFrame({'time_s':result['time_axis'],'raw_value':result['raw_values'],'analysis_value':result['analysis_values'],'qc_valid':result['qc_valid']})
         st.json(b.json_safe(result['recording_relative_computational']['metrics']))
         st.caption('Plot: analysed signal versus recording time. Missing/excluded analysis values remain gaps; raw values are available separately. No sorting, resampling or smoothing is added by the plot. Timing qualification is unchanged.')
-        show_table_plot(MODES[3],table,{'input_count':len(data),'analysed_count':len(table),'temporal_result':result},
+        show_table_plot(MODES[3],table,{'input_count':len(data),'analysed_count':len(table),'temporal_result':result,'source_video':movie},
                         plot_x='time_s',plot_default=['analysis_value'],
                         plot_labels={'x_label':'Recording time (s)','y_label':str(result['descriptor'])+' ('+str(result['units'])+')','title':'Temporal structural trajectory'})
 
@@ -557,10 +593,14 @@ try:
         st.write('No live Astra inference here. External erythroSight: 200 cases / 20 repository-identified participants; 106 masks (53% coverage), 94 abstentions. Audited masks: 49 GOOD, 1 MINOR_ERROR, 0 MAJOR_ERROR of 50. Mean reference Dice 0.949934; IoU 0.905625 among available masks. MIXED due selective coverage. Different crops/selections prevent a paired native-versus-Astra superiority claim.')
         st.subheader('Other modules')
         st.write('Aggregation/rheology pairing: NO_DEFENSIBLE_PAIRING. Classical descriptors, temporal trajectories, dynamics and PCA have software/synthetic evidence, not equivalent clinical validation. Dynamic morphology is not direct mechanical measurement. Supplied reference quality is the user’s responsibility.')
-        st.write('LOCAL/ADVANCED ONLY: oversized recordings, historical external-API M2 and authenticated research harnesses. Video-container transport and unsupported research branches are not claimed as working product features; supplied tracks do not imply automatic cell identification. No paid or external inference API is configured.')
+        st.write('LOCAL/ADVANCED ONLY: oversized recordings, historical external-API M2 and authenticated research harnesses. Bounded MP4/MOV/AVI transport is available in General and RBC. Unsupported research branches remain excluded; supplied tracks do not imply automatic cell identification. No paid or external inference API is configured.')
         st.json({'version':b.VERSION,'vendor_files_verified':b.verify_vendors(),'native_model':b.native.verify_science()})
         st.caption('Running deployment — public reproducibility metadata')
         st.json(deployment_identity())
 except Exception as exc:
+    if mode in (MODES[2],MODES[5],xui.NAMES[3]):
+        key={MODES[2]:'rbc',MODES[5]:'general',xui.NAMES[3]:'clot'}[mode]
+        invalidate_recording_outputs(key)
+        st.session_state.pop(key+'_result',None)
     st.error(f'This module could not complete: {exc}')
     st.caption('Other modules remain available. No source data was silently resized, removed or repaired. Correct the input or use the preserved local workflow.')
