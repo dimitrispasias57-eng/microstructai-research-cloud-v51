@@ -28,6 +28,9 @@ st.sidebar.warning('Research Use Only. Do not upload protected health informatio
 if st.sidebar.button('Clear this session'):
     epoch=st.session_state.epoch+1;st.session_state.clear();st.session_state.epoch=epoch;st.rerun()
 st.sidebar.caption('Download before refresh/closing. Sessions are not permanent storage.')
+if mode!=xui.NAMES[9] and 'review_queue' in st.session_state:
+    # Streamlit discards the uploader widget when its page is not rendered.
+    st.session_state.review_queue['away']=True
 
 @st.cache_resource
 def model():return b.native.load_model()

@@ -362,9 +362,16 @@ def review(api):
         st.session_state.pop('review_queue',None)
         st.session_state.exports.pop(module,None)
         api['invalidate_review_dynamics']()
+    st.caption('PathOlOgics: native 80×80 RGB target-object crops only; mixed patient-disjoint evidence, not RBC identity. RedTell: frozen classical grayscale instance proposal; development-only, all 92 historical images consumed, no donor-independent validation. Neither replaces the 96×96 native model.')
+    retained=st.session_state.get('review_queue')
+    if retained and retained.get('away'):
+        st.info(f"Review queue retained in this session · {retained['adapter']} · {len(retained['records'])} cases")
+        if st.button('Discard queue and load new inputs'):
+            discard_queue()
+            st.rerun()
+        return review_cases(api,module,rc,retained)
     adapter=st.radio('Start with',['PathOlOgics v0.1 original target crops','RedTell v0.2 original grayscale images','Supplied masks for review / replacement'],key='review_adapter')
     same_cell=st.checkbox('One ordered SAME-CELL sequence (exactly one instance per observation)',key='review_same_cell')
-    st.caption('PathOlOgics: native 80×80 RGB target-object crops only; mixed patient-disjoint evidence, not RBC identity. RedTell: frozen classical grayscale instance proposal; development-only, all 92 historical images consumed, no donor-independent validation. Neither replaces the 96×96 native model.')
     demo=st.checkbox('Synthetic target crop — software fixture only',key='review_demo')
     uploads=api['upload']('Original images or supplied masks, according to the selected route','review_files')
     if demo:
@@ -388,19 +395,26 @@ def review(api):
                 else:r=rc.propose(payload,name,adapter.split(' original')[0],rc.Context(mode='morphology',meaning='User-reviewed instances',identity_confirmed=True) if adapter.startswith('RedTell') else rc.Context(meaning='Target-object foreground, identity unestablished'))
                 if same_cell and len(np.unique(r.mask[r.mask>0]))!=1:raise ValueError(name+': exactly one proposed foreground instance required. No target was selected automatically.')
                 queue.add(name,r)
-        bundle={'token':token,'records':queue.records,'queue':queue,'same_cell':same_cell,'reviewer_events':[]};st.session_state.review_queue=bundle
+        bundle={'token':token,'records':queue.records,'queue':queue,'same_cell':same_cell,'adapter':adapter,'reviewer_events':[]};st.session_state.review_queue=bundle
     if not bundle:return
-    names=list(bundle['records']);name=st.selectbox('Case to review',names,key='review_case');r=bundle['records'][name]
+    review_cases(api,module,rc,bundle)
+
+def review_cases(api,module,rc,bundle):
+    names=list(bundle['records'])
+    same_cell=bundle['same_cell']
+    name=st.radio('Case to review',names,key='review_case')
+    r=bundle['records'][name]
+    st.text(f"Current case {names.index(name)+1} of {len(names)} · {name}")
     original_only=st.checkbox('Inspect original only',key='review_original')
     for view in (['original'] if original_only else ['original','mask','overlay','boundary']):st.image(rc.render(r,view,ids=r.kind=='instances'),caption=view,width=320)
     st.write('State:',r.queue_status);st.write('Observable cautions:',rc.warnings(r))
     reviewer=st.text_input('Reviewer identity',key='review_identity');notes=st.text_area('Review notes',key='review_notes')
-    replacement=api['upload']('Optional corrected mask: exact dimensions and same label semantics','review_replacement',False,['png','tif','tiff','bmp'])
+    replacement=api['upload']('Optional corrected mask: exact dimensions and same label semantics','review_replacement_'+bundle['token']+'_'+name,False,['png','tif','tiff','bmp'])
     if replacement and st.button('Replace mask and invalidate prior acceptance'):
         bundle['queue'].replace(r,replacement.getvalue(),replacement.name)
         api['invalidate_review_dynamics']()
         st.session_state.exports.pop(module,None);st.rerun()
-    inspection=st.checkbox('I personally inspected this original/mask and the full target boundary.',key='review_inspected_'+name)
+    inspection=st.checkbox('I personally inspected this original/mask and the full target boundary.',key='review_inspected_'+r.token())
     for col,action in zip(st.columns(3),('ACCEPT','REJECT','REVIEW')):
         if col.button(action,key='review_'+action,disabled=not reviewer.strip() or (action=='ACCEPT' and not inspection)):
             r.decide(action,confirmed=inspection)
