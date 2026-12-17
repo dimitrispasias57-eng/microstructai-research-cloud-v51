@@ -21,7 +21,7 @@ if 'exports' not in st.session_state:st.session_state.exports={}
 if 'epoch' not in st.session_state:st.session_state.epoch=0
 st.sidebar.title('MicroStructAI')
 st.sidebar.caption('Research Cloud v5.1-rc1 · Research Use Only')
-mode=st.sidebar.radio('Analysis mode',MODES,key='navigation')
+mode=st.sidebar.radio('Analysis mode',MODES,key='navigation' if not st.session_state.epoch else f'navigation_{st.session_state.epoch}')
 st.sidebar.caption('€0 native inference · no external AI API. Uploads go to the Streamlit host, not an inference provider. Use authorised, non-identifiable research data only.')
 st.sidebar.warning('Research Use Only. Do not upload protected health information (PHI), patient identifiers or confidential data.')
 if st.sidebar.button('Clear this session'):
@@ -115,7 +115,7 @@ def morphology_page():
     st.metric('Human-approved usable / uploaded observations',f'{accepted} / {len(records)}')
     st.caption('Unreviewed, rejected and uncertain morphology remains withheld. Repeated observations are not independent cells.')
     distribution={}
-    available=[c for c in frame if pd.api.types.is_numeric_dtype(frame[c]) and c not in ('position','index')]
+    available=[c for c in frame if pd.api.types.is_numeric_dtype(frame[c]) and not pd.api.types.is_bool_dtype(frame[c]) and c not in ('position','index')]
     if accepted and available:
         metric=st.selectbox('Morphology distribution',available,key='native_distribution')
         distribution['morphology_distribution.png']=rpt.distribution_bytes(frame.loc[frame.measurement_status=='HUMAN_REVIEWED_RESEARCH_MEASUREMENT'],metric)
