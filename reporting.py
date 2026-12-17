@@ -83,7 +83,7 @@ def bundle(module,frame,metadata,limitations,figures=None,extras=None):
     # Keep long machine-readable provenance accessible without burying the figures.
     style='''*{box-sizing:border-box}body{font:15px/1.5 Arial,sans-serif;margin:0;color:#183143;background:#f5f7f9}
 main{width:100%;max-width:1100px;margin:24px auto;padding:24px;background:white;min-width:0}
-h1{font-size:26px}h2{font-size:20px}h1,h2,p,summary,figcaption{overflow-wrap:anywhere}
+h1{font-size:26px}h2{font-size:20px}h1,h2,p,dd,summary,figcaption{overflow-wrap:anywhere}
 .ruo{border-left:4px solid #24788a;padding:12px;background:#edf5f7}.muted{color:#526674}
 figure{margin:24px 0;break-inside:avoid}figcaption{font-weight:bold;margin-bottom:8px}
 img{display:block;max-width:100%;height:auto}details{margin:24px 0;border:1px solid #dde5e8;padding:12px}
@@ -95,7 +95,7 @@ td,th{padding:8px;border-right:1px solid #dde5e8;border-bottom:1px solid #dde5e8
 thead th{position:sticky;top:0;background:#edf5f7;z-index:1}tbody tr:nth-child(even){background:#f7f9fa}
 .print-note{display:none}@media(max-width:600px){main{margin:0;padding:16px}h1{font-size:22px}}
 @media print{body{background:white}main{max-width:none;margin:0;padding:0}.table-scroll{display:none}.print-note{display:block}details{break-inside:avoid}figure{max-width:100%}}'''
-    report=('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>MicroStructAI research report</title><style>'+style+'</style></head><body><main>'
+    report=('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src &apos;none&apos;; img-src data:; style-src &apos;unsafe-inline&apos;; base-uri &apos;none&apos;; form-action &apos;none&apos;"><title>MicroStructAI research report</title><style>'+style+'</style></head><body><main>'
         '<h1>MicroStructAI Research Cloud '+VERSION+'</h1><h2>'+html.escape(module)+'</h2>'
         '<p class="ruo">Research Use Only. No diagnostic or clinical interpretation.</p><p>'+html.escape(limitations)+'</p>'
         +summary+

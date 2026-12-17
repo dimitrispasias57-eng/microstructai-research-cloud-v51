@@ -5,6 +5,7 @@ runtime_profile.configure()
 import numpy as np
 import pandas as pd
 import streamlit as st
+from streamlit.components.v1 import html as report_preview
 import backend as b
 import reporting as rpt
 import extensions as ext
@@ -72,7 +73,8 @@ def export_view(module,frame,metadata,figures=None,extras=None):
     # and can be interrupted by navigation. Input and review edits still rerun.
     csv_label,csv_suffix=(label,suffix) if module==MODES[1] else ('','')
     a.download_button('Results CSV'+csv_label,package['csv'],module.split('/')[0].strip().replace(' ','_')+csv_suffix+'.csv','text/csv',key=module+'_csv'+csv_suffix,on_click='ignore')
-    c.download_button('Research report (HTML)'+label,package['html'],'microstructai_report'+suffix+'.html','text/html',key=module+'_html'+suffix,on_click='ignore')
+    # Deliver the generated UTF-8 bytes as a file, with the same payload as report.html in the ZIP.
+    c.download_button('Research report (HTML)'+label,package['html'],'microstructai_report'+suffix+'.html','application/octet-stream',key=module+'_html'+suffix,on_click='ignore')
     d.download_button('Figures, results and provenance (ZIP)'+label,package['zip'],'microstructai_bundle'+suffix+'.zip','application/zip',key=module+'_zip'+suffix,on_click='ignore')
 def show_table_plot(module,frame,metadata,figures=None,extras=None,*,plot_x=None,plot_default=None,plot_labels=None):
     st.dataframe(frame,hide_index=True)
@@ -130,7 +132,11 @@ def morphology_page():
         metric=st.selectbox('Morphology distribution',available,key='native_distribution')
         distribution['morphology_distribution.png']=rpt.distribution_bytes(frame.loc[frame.measurement_status=='HUMAN_REVIEWED_RESEARCH_MEASUREMENT'],metric)
         st.image(distribution['morphology_distribution.png'])
-    show_table_plot(MODES[1],frame,{'input_count':len(records),'analysed_count':accepted,'reviewed_coverage':accepted/len(records),'science':b.native.verify_science()},
+    counts=frame['review'].value_counts()
+    reviewed=len(frame)-int(counts.get('NOT_REVIEWED',0))
+    decisions=', '.join(f'{int(n)} {quality}' for quality,n in counts.items())
+    summary=f'{reviewed}/{len(frame)} reviewed, {accepted}/{len(frame)} usable. {decisions}.'
+    show_table_plot(MODES[1],frame,{'input_count':len(records),'analysed_count':accepted,'reviewed_coverage':accepted/len(records),'human_review_status':summary,'science':b.native.verify_science()},
                     {'selected_panels.png':b.native.png_bytes(b.native.panel(r['image'],r['result']['mask'])),**distribution},
                     {'native_review_backup_and_masks.zip':b.native_exports.zip_bytes(records)})
     coverage.metric('Human-approved usable / uploaded observations',f'{accepted} / {len(records)}')
@@ -518,6 +524,16 @@ try:
     elif mode==MODES[7]:
         st.header(mode);st.caption('Only packages created in this browser session are listed. No shared output directory.')
         if not st.session_state.exports:st.info('Run a module and complete its required review to create an export.')
+        else:
+            chosen=st.selectbox('Preview a report',list(st.session_state.exports),index=None,placeholder='Choose a result from this session')
+            if chosen in st.session_state.exports:
+                # The preview uses only the escaped, application-generated report for this session.
+                document=st.session_state.exports[chosen]['html']
+                st.caption('Report SHA-256 · '+b.native.sha_bytes(document))
+                if len(document)<=8*1024**2:
+                    report_preview(document.decode('utf-8'),height=720,scrolling=True)
+                else:
+                    st.info('Preview limited to 8 MiB. The ZIP contains the complete report and results.')
         for name,package in st.session_state.exports.items():
             st.subheader(name);st.json(b.json_safe(package['metadata']));st.download_button('Download '+name,package['zip'],name.split('/')[0].strip().replace(' ','_')+'.zip','application/zip',key='hub_'+name)
     elif mode=='Scientific foundation':
